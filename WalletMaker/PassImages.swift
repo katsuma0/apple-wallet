@@ -1,21 +1,41 @@
 import UIKit
+import CoreImage
 import PassCore
 
-/// Turns the photos you picked into the exact PNG files Wallet looks for.
+/// Turns the photos you picked into the exact PNG files Wallet looks for, and into what the preview shows.
 enum PassImages {
-    private enum Mode { case fill, fit }
+    enum Mode { case fill, fit }
 
-    private static func layout(for slot: ImageSlot, style: PassStyle, poster: Bool) -> (size: CGSize, mode: Mode) {
-        if poster, slot == .background { return (CGSize(width: 375, height: 480), .fill) }
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 60
+        return cache
+    }()
+    private static let ciContext = CIContext()
+
+    // MARK: Layout
+
+    static func layout(for slot: ImageSlot, design: PassDesign) -> (size: CGSize, mode: Mode) {
+        if design.isPoster, slot == .background { return (CGSize(width: 375, height: 480), .fill) }
         switch slot {
         case .icon: return (CGSize(width: 29, height: 29), .fill)
         case .logo: return (CGSize(width: 160, height: 50), .fit)
-        case .strip: return (CGSize(width: 375, height: style == .eventTicket ? 98 : 144), .fill)
-        case .thumbnail: return (CGSize(width: 90, height: 90), .fit)
+        case .strip: return (CGSize(width: 375, height: design.style == .eventTicket ? 98 : 144), .fill)
+        case .thumbnail:
+            // Untouched thumbnails keep their shape. Once you've framed one in the editor it becomes a square crop.
+            let framed = design.imageEdits?[slot.rawValue] != nil
+            return (CGSize(width: 90, height: 90), framed ? .fill : .fit)
         case .background: return (CGSize(width: 180, height: 220), .fill)
         case .footer: return (CGSize(width: 286, height: 15), .fit)
         }
     }
+
+    /// Slots where zooming and dragging the photo makes sense.
+    static func isEditable(_ slot: ImageSlot) -> Bool {
+        slot == .icon || slot == .strip || slot == .thumbnail || slot == .background
+    }
+
+    // MARK: Output
 
     static func files(for design: PassDesign) -> [String: Data] {
         var files: [String: Data] = [:]
@@ -27,25 +47,48 @@ enum PassImages {
 
         for slot in slots {
             let source: UIImage
-            if let data = design.images[slot.rawValue], let image = UIImage(data: data) {
-                source = image
+            var edit = design.imageEdits?[slot.rawValue] ?? ImageEdit()
+            if let data = design.images[slot.rawValue], let image = sourceImage(data) {
+                source = adjusted(image, data: data, edit: edit)
             } else if slot == .icon {
                 source = placeholderIcon(for: design)
+                edit = ImageEdit()
             } else {
                 continue
             }
-            let layout = layout(for: slot, style: design.style, poster: design.isPoster)
+            let layout = layout(for: slot, design: design)
             for scale in 1...3 {
                 let suffix = scale == 1 ? "" : "@\(scale)x"
-                let rendered = render(source, points: layout.size, mode: layout.mode, scale: CGFloat(scale))
+                let rendered = render(source, points: layout.size, mode: layout.mode, scale: CGFloat(scale), edit: edit)
                 files["\(slot.rawValue)\(suffix).png"] = rendered.pngData()
             }
         }
         return files
     }
 
-    /// Shrinks a freshly picked photo so saved designs stay small.
-    static func normalized(_ data: Data, maxDimension: CGFloat = 1024) -> Data? {
+    /// The slot exactly as it will be cut for Wallet. The preview and the photo editor both draw this.
+    static func preview(_ slot: ImageSlot, design: PassDesign) -> UIImage? {
+        guard design.imageSlots.contains(slot), let data = design.images[slot.rawValue] else { return nil }
+        let edit = design.imageEdits?[slot.rawValue] ?? ImageEdit()
+        let layout = layout(for: slot, design: design)
+        let key = "\(fingerprint(data))-\(slot.rawValue)-\(layout.size.width)x\(layout.size.height)-\(layout.mode)-\(edit.zoom)-\(edit.offsetX)-\(edit.offsetY)-\(edit.brightness)-\(edit.saturation)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let image = sourceImage(data) else { return nil }
+        let rendered = render(adjusted(image, data: data, edit: edit), points: layout.size, mode: layout.mode, scale: 2, edit: edit)
+        cache.setObject(rendered, forKey: key)
+        return rendered
+    }
+
+    static func sourceImage(_ data: Data) -> UIImage? {
+        let key = "src-\(fingerprint(data))" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let image = UIImage(data: data) else { return nil }
+        cache.setObject(image, forKey: key)
+        return image
+    }
+
+    /// Shrinks a freshly picked photo so saved designs stay small. Also bakes in the photo's rotation.
+    static func normalized(_ data: Data, maxDimension: CGFloat = 1280) -> Data? {
         guard let image = UIImage(data: data) else { return nil }
         let longest = max(image.size.width, image.size.height)
         let ratio = min(1, maxDimension / max(longest, 1))
@@ -58,7 +101,64 @@ enum PassImages {
         }.pngData()
     }
 
-    private static func render(_ image: UIImage, points: CGSize, mode: Mode, scale: CGFloat) -> UIImage {
+    // MARK: Colors
+
+    /// Background, text and label colors that suit a photo.
+    static func palette(from data: Data) -> (background: RGBColor, foreground: RGBColor, label: RGBColor)? {
+        guard let cgImage = sourceImage(data)?.cgImage else { return nil }
+        let side = 12
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { return nil }
+
+        var red = 0.0, green = 0.0, blue = 0.0, weight = 0.0
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            let alpha = Double(pixels[index + 3]) / 255
+            red += Double(pixels[index]) / 255
+            green += Double(pixels[index + 1]) / 255
+            blue += Double(pixels[index + 2]) / 255
+            weight += alpha
+        }
+        guard weight > 0.5 else { return nil }
+        // Channels are premultiplied, so dividing by total alpha gives the true average of the visible pixels.
+        let background = RGBColor(red: min(red / weight, 1), green: min(green / weight, 1), blue: min(blue / weight, 1))
+        let luminance = 0.299 * background.red + 0.587 * background.green + 0.114 * background.blue
+        let foreground = luminance < 0.6 ? RGBColor.white : RGBColor(red: 0.08, green: 0.08, blue: 0.1)
+        func mix(_ a: Double, _ b: Double) -> Double { a * 0.68 + b * 0.32 }
+        let label = RGBColor(
+            red: mix(foreground.red, background.red),
+            green: mix(foreground.green, background.green),
+            blue: mix(foreground.blue, background.blue)
+        )
+        return (background, foreground, label)
+    }
+
+    // MARK: Drawing
+
+    private static func adjusted(_ image: UIImage, data: Data, edit: ImageEdit) -> UIImage {
+        guard edit.brightness != 0 || edit.saturation != 1, let cgImage = image.cgImage else { return image }
+        let key = "adj-\(fingerprint(data))-\(edit.brightness)-\(edit.saturation)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let filter = CIFilter(name: "CIColorControls") else { return image }
+        filter.setValue(CIImage(cgImage: cgImage), forKey: kCIInputImageKey)
+        filter.setValue(edit.brightness, forKey: kCIInputBrightnessKey)
+        filter.setValue(edit.saturation, forKey: kCIInputSaturationKey)
+        guard let output = filter.outputImage,
+              let result = ciContext.createCGImage(output, from: output.extent) else { return image }
+        let finished = UIImage(cgImage: result)
+        cache.setObject(finished, forKey: key)
+        return finished
+    }
+
+    private static func render(_ image: UIImage, points: CGSize, mode: Mode, scale: CGFloat, edit: ImageEdit) -> UIImage {
         let box = CGSize(width: points.width * scale, height: points.height * scale)
         let imageSize = CGSize(width: max(image.size.width, 1), height: max(image.size.height, 1))
         let format = UIGraphicsImageRendererFormat()
@@ -67,9 +167,13 @@ enum PassImages {
 
         switch mode {
         case .fill:
-            let ratio = max(box.width / imageSize.width, box.height / imageSize.height)
+            let ratio = max(box.width / imageSize.width, box.height / imageSize.height) * CGFloat(max(edit.zoom, 1))
             let drawn = CGSize(width: imageSize.width * ratio, height: imageSize.height * ratio)
-            let origin = CGPoint(x: (box.width - drawn.width) / 2, y: (box.height - drawn.height) / 2)
+            let spill = CGSize(width: drawn.width - box.width, height: drawn.height - box.height)
+            let origin = CGPoint(
+                x: -spill.width / 2 + CGFloat(edit.offsetX) * spill.width / 2,
+                y: -spill.height / 2 + CGFloat(edit.offsetY) * spill.height / 2
+            )
             return UIGraphicsImageRenderer(size: box, format: format).image { _ in
                 image.draw(in: CGRect(origin: origin, size: drawn))
             }
@@ -80,6 +184,29 @@ enum PassImages {
                 image.draw(in: CGRect(origin: .zero, size: drawn))
             }
         }
+    }
+
+    /// How far the photo spills past its slot, in slot points. The editor uses this to turn drags into offsets.
+    static func spill(for slot: ImageSlot, design: PassDesign) -> CGSize {
+        guard let data = design.images[slot.rawValue], let image = sourceImage(data) else { return .zero }
+        let box = layout(for: slot, design: design).size
+        let zoom = CGFloat(max(design.imageEdits?[slot.rawValue]?.zoom ?? 1, 1))
+        let ratio = max(box.width / max(image.size.width, 1), box.height / max(image.size.height, 1)) * zoom
+        return CGSize(width: image.size.width * ratio - box.width, height: image.size.height * ratio - box.height)
+    }
+
+    /// Cheap identity for a blob: its length plus a sample of bytes spread across it.
+    private static func fingerprint(_ data: Data) -> String {
+        var hash: UInt64 = 1469598103934665603
+        let step = max(1, data.count / 512)
+        data.withUnsafeBytes { buffer in
+            var index = 0
+            while index < buffer.count {
+                hash = (hash ^ UInt64(buffer[index])) &* 1099511628211
+                index += step
+            }
+        }
+        return "\(data.count)-\(hash)"
     }
 
     private static func placeholderIcon(for design: PassDesign) -> UIImage {

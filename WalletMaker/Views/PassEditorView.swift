@@ -5,6 +5,7 @@ import PassCore
 struct PassEditorView: View {
     @EnvironmentObject private var store: PassStore
     @EnvironmentObject private var certificates: CertificateStore
+    @AppStorage("showAdvanced") private var showAdvanced = false
 
     @State private var design: PassDesign
     @State private var working = false
@@ -12,6 +13,8 @@ struct PassEditorView: View {
     @State private var walletItem: WalletItem?
     @State private var shareItem: ShareItem?
     @State private var showingScanner = false
+    @State private var editingSlot: ImageSlot?
+    @State private var viewingPhoto: ViewedPhoto?
 
     init(design: PassDesign) {
         _design = State(initialValue: design)
@@ -19,41 +22,33 @@ struct PassEditorView: View {
 
     var body: some View {
         Form {
-            Section {
-                PassPreview(design: design)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+            Group {
+                Section {
+                    PassPreview(design: design)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                }
+                actions
+                basics
+                colors
+                images
             }
-
-            Section {
-                Button {
-                    export(toWallet: true)
-                } label: {
-                    Label("Add to Apple Wallet", systemImage: "wallet.pass")
-                }
-                Button {
-                    export(toWallet: false)
-                } label: {
-                    Label("Share .pkpass File", systemImage: "square.and.arrow.up")
-                }
-            } footer: {
-                if certificates.identity == nil {
-                    Text("Both need your Pass Type ID certificate. Import it in Settings on the main screen.")
-                } else {
-                    Text("Already added this one? Adding again updates the copy in Wallet.")
+            Group {
+                barcode
+                fields
+                lockScreen
+                cardPhotos
+                if showAdvanced { advanced }
+                Section {
+                    Toggle("Show advanced features", isOn: $showAdvanced.animation())
+                } footer: {
+                    Text(showAdvanced
+                         ? "Everything's on the table: field types, beacons, action buttons, batches, NFC and more."
+                         : "Hidden for now: field types, beacons, action buttons, batches, NFC and other things most passes never need.")
                 }
             }
-            .disabled(working)
-
-            basics
-            colors
-            images
-            barcode
-            fields
-            relevance
-            advanced
         }
         .navigationTitle(design.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -67,17 +62,23 @@ struct PassEditorView: View {
             Alert(title: Text(message.title), message: Text(message.body), dismissButton: .default(Text("OK")))
         }
         .sheet(item: $walletItem) { item in
-            AddPassView(pass: item.pass).ignoresSafeArea()
+            AddPassView(passes: item.passes).ignoresSafeArea()
         }
         .sheet(item: $shareItem) { item in
-            ActivityView(items: [item.url])
+            ActivityView(items: item.urls)
+        }
+        .sheet(item: $editingSlot) { slot in
+            PhotoEditorView(design: $design, slot: slot)
+        }
+        .sheet(item: $viewingPhoto) { photo in
+            PhotoViewer(title: photo.title, data: photo.data)
         }
         .sheet(isPresented: $showingScanner) {
             ScannerSheet { message, format in
                 var code = design.barcode ?? PassBarcode()
                 code.message = message
                 code.format = format
-                code.altText = format == .code128 ? message : ""
+                code.altText = (format == .code128 || format == .codabar) ? message : ""
                 design.barcode = code
             }
         }
@@ -85,8 +86,30 @@ struct PassEditorView: View {
 
     // MARK: Sections
 
+    private var actions: some View {
+        Section {
+            Button {
+                export(toWallet: true)
+            } label: {
+                Label("Add to Apple Wallet", systemImage: "wallet.pass")
+            }
+            Button {
+                export(toWallet: false)
+            } label: {
+                Label("Share .pkpass File", systemImage: "square.and.arrow.up")
+            }
+        } footer: {
+            if certificates.identity == nil {
+                Text("Both need your Pass Type ID certificate. Import it in Settings on the main screen.")
+            } else {
+                Text("Already added this one? Adding again updates the copy in Wallet.")
+            }
+        }
+        .disabled(working)
+    }
+
     private var basics: some View {
-        Section("Basics") {
+        Section {
             Picker("Style", selection: $design.style) {
                 ForEach(PassStyle.allCases) { Text($0.displayName).tag($0) }
             }
@@ -95,7 +118,7 @@ struct PassEditorView: View {
                     ForEach(TransitType.allCases) { Text($0.displayName).tag($0) }
                 }
             }
-            if design.style == .generic {
+            if design.style == .generic, showAdvanced || design.isPoster {
                 Toggle("Poster layout (iOS 27)", isOn: Binding(
                     get: { design.usesPosterLayout ?? false },
                     set: { design.usesPosterLayout = $0 }
@@ -104,13 +127,35 @@ struct PassEditorView: View {
             LabeledContent("Logo text") {
                 TextField("Shown next to the logo", text: $design.logoText).multilineTextAlignment(.trailing)
             }
-            LabeledContent("Organization") {
-                TextField("Who issued it", text: $design.organizationName).multilineTextAlignment(.trailing)
+            if showAdvanced {
+                LabeledContent("Organization") {
+                    TextField("Who issued it", text: $design.organizationName).multilineTextAlignment(.trailing)
+                }
+                LabeledContent("Description") {
+                    TextField("For VoiceOver", text: $design.passDescription).multilineTextAlignment(.trailing)
+                }
             }
-            LabeledContent("Description") {
-                TextField("For VoiceOver", text: $design.passDescription).multilineTextAlignment(.trailing)
-            }
+        } header: {
+            Text("Basics")
+        } footer: {
+            Text(shapeNote)
         }
+    }
+
+    private var shapeNote: String {
+        switch design.style {
+        case .coupon: return "Shape: Wallet gives coupons torn, perforated edges on the top and bottom."
+        case .eventTicket: return "Shape: Wallet cuts a half-circle notch out of the top of event tickets."
+        case .boardingPass: return "Shape: Wallet draws boarding passes as a ticket with a stub. The exact notches change between iOS versions."
+        case .generic, .storeCard: return "Shape: a plain rounded card. Want torn edges or a notch? Switch the style to Coupon or Event Ticket. The style is the only thing that changes the outline."
+        }
+    }
+
+    private var photoForColors: Data? {
+        for slot in [ImageSlot.strip, .background, .thumbnail, .logo] where design.imageSlots.contains(slot) {
+            if let data = design.images[slot.rawValue] { return data }
+        }
+        return nil
     }
 
     private var colors: some View {
@@ -118,16 +163,36 @@ struct PassEditorView: View {
             ColorPicker("Background", selection: $design.backgroundColor.asColor, supportsOpacity: false)
             ColorPicker("Text", selection: $design.foregroundColor.asColor, supportsOpacity: false)
             ColorPicker("Labels", selection: $design.labelColor.asColor, supportsOpacity: false)
+            if let photo = photoForColors {
+                Button {
+                    if let palette = PassImages.palette(from: photo) {
+                        design.backgroundColor = palette.background
+                        design.foregroundColor = palette.foreground
+                        design.labelColor = palette.label
+                    }
+                } label: {
+                    Label("Match Colors to Photo", systemImage: "eyedropper")
+                }
+            }
         }
     }
 
     private var images: some View {
         Section {
             ForEach(design.imageSlots) { slot in
-                ImageSlotRow(slot: slot, data: Binding(
-                    get: { design.images[slot.rawValue] },
-                    set: { design.images[slot.rawValue] = $0 }
-                ))
+                ImagePickRow(
+                    title: slot.displayName,
+                    hint: slot.hint,
+                    data: Binding(
+                        get: { design.images[slot.rawValue] },
+                        set: { newValue in
+                            design.images[slot.rawValue] = newValue
+                            design.imageEdits?[slot.rawValue] = nil
+                        }
+                    ),
+                    actionTitle: PassImages.isEditable(slot) ? "Edit Photo" : nil,
+                    action: { editingSlot = slot }
+                )
             }
         } header: {
             Text("Images")
@@ -142,9 +207,9 @@ struct PassEditorView: View {
         }
         switch design.style {
         case .eventTicket:
-            return "Use a strip, or a background plus thumbnail. Wallet won't show all three. Skip the icon and you get a lettered one."
+            return "Tap a photo, then Edit Photo to zoom and reposition it. Use a strip, or a background plus thumbnail. Wallet won't show all three."
         default:
-            return "Skip the icon and you get a lettered one. A strip image replaces the background color behind your primary field."
+            return "Tap a photo, then Edit Photo to zoom and reposition it. Skip the icon and you get a lettered one."
         }
     }
 
@@ -174,7 +239,7 @@ struct PassEditorView: View {
         } header: {
             Text("Barcode")
         } footer: {
-            Text("Wallet draws QR, PDF417, Aztec and Code 128. That's the whole list. Scanned EAN, UPC or Code 39 cards get re-encoded as Code 128, which most scanners read just as well.")
+            Text("Wallet draws QR, PDF417, Aztec and Code 128, plus Codabar on iOS 27. Scanned EAN, UPC or Code 39 cards get re-encoded as Code 128, which most scanners read just as well. The preview shows Codabar as Code 128 bars.")
         }
     }
 
@@ -188,7 +253,7 @@ struct PassEditorView: View {
             fieldLink("Auxiliary", hint: "One more row under secondary. Up to 4, or 5 on boarding passes.", fields: $design.auxiliaryFields, alignment: true)
             fieldLink("Back", hint: "The details screen behind the (i) button. No limit. Phone numbers, links and addresses become tappable.", fields: $design.backFields, alignment: false, multiline: true)
         } header: {
-            Text("Fields")
+            Text("Text")
         }
     }
 
@@ -200,35 +265,77 @@ struct PassEditorView: View {
         }
     }
 
-    private var relevance: some View {
+    private var lockScreen: some View {
         Section {
             NavigationLink {
                 LocationsEditor(locations: $design.locations)
             } label: {
-                LabeledContent("Locations", value: "\(design.locations.count)")
+                LabeledContent("Places", value: "\(design.locations.count)")
             }
-            NavigationLink {
-                BeaconsEditor(beacons: $design.beacons)
-            } label: {
-                LabeledContent("iBeacons", value: "\(design.beacons.count)")
-            }
-            Toggle("Relevant date", isOn: $design.relevantDate.isOn)
-            if design.relevantDate != nil {
-                DatePicker("Show on", selection: $design.relevantDate.orNow)
+            if showAdvanced {
+                NavigationLink {
+                    BeaconsEditor(beacons: $design.beacons)
+                } label: {
+                    LabeledContent("iBeacons", value: "\(design.beacons.count)")
+                }
+                Toggle("Relevant date", isOn: $design.relevantDate.isOn)
+                if design.relevantDate != nil {
+                    DatePicker("Show on", selection: $design.relevantDate.orNow)
+                }
             }
             Toggle("Expires", isOn: $design.expirationDate.isOn)
             if design.expirationDate != nil {
                 DatePicker("Expires on", selection: $design.expirationDate.orNow)
+                Toggle("Remind me the day before", isOn: Binding(
+                    get: { design.expiryReminder ?? false },
+                    set: { isOn in
+                        design.expiryReminder = isOn
+                        if isOn { Reminders.askPermission() }
+                    }
+                ))
             }
         } header: {
             Text("Lock Screen")
         } footer: {
-            Text("Wallet puts the pass on your lock screen when you're near one of these places or beacons, or around the relevant date.")
+            Text("Wallet puts the pass on your lock screen when you're near one of its places.")
+        }
+    }
+
+    private var cardPhotos: some View {
+        Section {
+            ForEach(["cardFront", "cardBack"], id: \.self) { key in
+                let title = key == "cardFront" ? "Front of Card" : "Back of Card"
+                ImagePickRow(
+                    title: title,
+                    hint: "A photo of the real thing, for when someone asks to see it.",
+                    data: Binding(get: { design.images[key] }, set: { design.images[key] = $0 }),
+                    actionTitle: "View Full Size",
+                    actionSymbol: "arrow.up.left.and.arrow.down.right",
+                    action: {
+                        if let data = design.images[key] { viewingPhoto = ViewedPhoto(title: title, data: data) }
+                    }
+                )
+            }
+        } header: {
+            Text("Card Photos")
+        } footer: {
+            Text("These stay in this app. Wallet only shows text on the back of a pass, so they aren't part of the pass itself.")
         }
     }
 
     private var advanced: some View {
         Section {
+            NavigationLink {
+                FeaturedActionsEditor(actions: Binding(
+                    get: { design.featuredActions ?? [] },
+                    set: { design.featuredActions = $0 }
+                ))
+            } label: {
+                LabeledContent("Action Buttons", value: "\(design.featuredActions?.count ?? 0)")
+            }
+            NavigationLink("Make a Batch") {
+                BatchView(design: design)
+            }
             Toggle("Block sharing", isOn: $design.sharingProhibited)
             Toggle("Mark as void", isOn: $design.voided)
             if design.style == .eventTicket || design.style == .boardingPass {
@@ -277,12 +384,12 @@ struct PassEditorView: View {
                             alert = AlertMessage(title: "Couldn't update", body: "Wallet refused the update. Delete the old pass in Wallet and add it again.")
                         }
                     } else if PKAddPassesViewController.canAddPasses() {
-                        walletItem = WalletItem(pass: pass)
+                        walletItem = WalletItem(passes: [pass])
                     } else {
                         alert = AlertMessage(title: "No Wallet here", body: "This device can't add passes. Share the file to an iPhone instead.")
                     }
                 } else {
-                    shareItem = ShareItem(url: try PassExporter.temporaryFile(for: data, named: design.title))
+                    shareItem = ShareItem(urls: [try PassExporter.temporaryFile(for: data, named: design.title)])
                 }
             } catch {
                 alert = AlertMessage(title: "That didn't work", body: error.localizedDescription)
@@ -299,19 +406,25 @@ struct AlertMessage: Identifiable {
 
 struct WalletItem: Identifiable {
     let id = UUID()
-    let pass: PKPass
+    let passes: [PKPass]
 }
 
 struct ShareItem: Identifiable {
     let id = UUID()
-    let url: URL
+    let urls: [URL]
+}
+
+struct ViewedPhoto: Identifiable {
+    let id = UUID()
+    let title: String
+    let data: Data
 }
 
 struct AddPassView: UIViewControllerRepresentable {
-    let pass: PKPass
+    let passes: [PKPass]
 
     func makeUIViewController(context: Context) -> UIViewController {
-        PKAddPassesViewController(pass: pass) ?? UIViewController()
+        PKAddPassesViewController(passes: passes) ?? UIViewController()
     }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}

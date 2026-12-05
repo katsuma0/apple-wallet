@@ -43,6 +43,7 @@ struct FieldListEditor: View {
 }
 
 struct FieldEditor: View {
+    @AppStorage("showAdvanced") private var showAdvanced = false
     @Binding var field: PassField
     let allowsAlignment: Bool
     let multiline: Bool
@@ -54,10 +55,12 @@ struct FieldEditor: View {
             }
 
             Section("Value") {
-                Picker("Type", selection: $field.kind) {
-                    ForEach(FieldKind.allCases) { Text($0.displayName).tag($0) }
+                if showAdvanced || field.kind != .text {
+                    Picker("Type", selection: $field.kind) {
+                        ForEach(FieldKind.allCases) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
                 }
-                .pickerStyle(.segmented)
 
                 switch field.kind {
                 case .text:
@@ -82,7 +85,7 @@ struct FieldEditor: View {
                 }
             }
 
-            if allowsAlignment {
+            if allowsAlignment && showAdvanced {
                 Section("Alignment") {
                     Picker("Alignment", selection: $field.alignment) {
                         ForEach(FieldAlignment.allCases) { Text($0.displayName).tag($0) }
@@ -91,12 +94,14 @@ struct FieldEditor: View {
                 }
             }
 
-            Section {
-                TextField("Gate changed to %@", text: $field.changeMessage)
-            } header: {
-                Text("Change Notification")
-            } footer: {
-                Text("Only matters if you update the pass later. Wallet shows this on the lock screen, swapping %@ for the new value.")
+            if showAdvanced {
+                Section {
+                    TextField("Gate changed to %@", text: $field.changeMessage)
+                } header: {
+                    Text("Change Notification")
+                } footer: {
+                    Text("Only matters if you update the pass later. Wallet shows this on the lock screen, swapping %@ for the new value.")
+                }
             }
         }
         .navigationTitle("Field")

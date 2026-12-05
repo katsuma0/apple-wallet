@@ -24,8 +24,16 @@ public enum PassJSON {
                 "messageEncoding": barcode.message.canBeConverted(to: .isoLatin1) ? "iso-8859-1" : "utf-8"
             ]
             if !barcode.altText.isEmpty { entry["altText"] = barcode.altText }
-            json["barcodes"] = [entry]
-            json["barcode"] = entry
+            if barcode.format == .codabar {
+                // Only iOS 27 draws Codabar, so everything older gets the same digits as Code 128.
+                var fallback = entry
+                fallback["format"] = BarcodeFormat.code128.rawValue
+                json["barcodes"] = [entry, fallback]
+                json["barcode"] = fallback
+            } else {
+                json["barcodes"] = [entry]
+                json["barcode"] = entry
+            }
         }
 
         let locations = design.locations.prefix(10).map { location -> [String: Any] in
@@ -62,6 +70,14 @@ public enum PassJSON {
             if nfc.requiresAuthentication { entry["requiresAuthentication"] = true }
             json["nfc"] = entry
         }
+
+        let actions = (design.featuredActions ?? [])
+            .filter { !$0.url.trimmingCharacters(in: .whitespaces).isEmpty }
+            .prefix(2)
+            .map { action -> [String: Any] in
+                ["identifier": action.id.uuidString, "type": action.type, "url": action.url.trimmingCharacters(in: .whitespaces)]
+            }
+        if !actions.isEmpty { json["featuredActions"] = Array(actions) }
 
         if design.webServiceURL.lowercased().hasPrefix("https://"), design.authenticationToken.count >= 16 {
             json["webServiceURL"] = design.webServiceURL

@@ -37,7 +37,24 @@ final class PassStore: ObservableObject {
             try? await Task.sleep(nanoseconds: 700_000_000)
             guard !Task.isCancelled else { return }
             self?.write(copy)
+            Reminders.sync(copy)
         }
+    }
+
+    /// Brings in a design from a backup file as a brand new pass.
+    func importDesign(from data: Data) throws {
+        var design = try JSONDecoder().decode(PassDesign.self, from: data)
+        design.id = UUID()
+        design.serialNumber = UUID().uuidString
+        add(design)
+    }
+
+    func backupFile(for design: PassDesign) throws -> URL {
+        let safe = design.title.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespaces)
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(safe.isEmpty ? "Pass" : safe).walletdesign.json")
+        try JSONEncoder().encode(design).write(to: url, options: .atomic)
+        return url
     }
 
     func duplicate(_ design: PassDesign) {
@@ -51,6 +68,7 @@ final class PassStore: ObservableObject {
         pendingWrites[design.id]?.cancel()
         pendingWrites[design.id] = nil
         passes.removeAll { $0.id == design.id }
+        Reminders.cancel(design.id)
         try? FileManager.default.removeItem(at: fileURL(for: design.id))
     }
 

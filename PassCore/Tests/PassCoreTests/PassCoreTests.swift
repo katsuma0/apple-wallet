@@ -45,6 +45,36 @@ final class DERTests: XCTestCase {
     }
 }
 
+final class BatchTests: XCTestCase {
+    func testCSVHandlesQuotesAndBlankLines() {
+        let text = "name,seat,note\r\n\"Tanaka, Ken\",A1,\"said \"\"hi\"\"\"\n\nSato,B2,\n"
+        let parsed = CSV.records(text)
+        XCTAssertEqual(parsed.headers, ["name", "seat", "note"])
+        XCTAssertEqual(parsed.rows.count, 2)
+        XCTAssertEqual(parsed.rows[0]["name"], "Tanaka, Ken")
+        XCTAssertEqual(parsed.rows[0]["note"], "said \"hi\"")
+        XCTAssertEqual(parsed.rows[1]["note"], "")
+    }
+
+    func testTabsWorkToo() {
+        let parsed = CSV.records("name\tseat\nAoi\tC3")
+        XCTAssertEqual(parsed.rows.first?["seat"], "C3")
+    }
+
+    func testFillSwapsTokensAndMakesANewPass() {
+        var design = PassDesign()
+        design.logoText = "Party for {Name}"
+        design.primaryFields = [PassField(label: "SEAT", value: "{seat}")]
+        design.barcode = PassBarcode(format: .qr, message: "TICKET-{seat}-{missing}")
+        let filled = design.filled(with: ["name": "Aoi", "seat": "C3"])
+        XCTAssertEqual(filled.logoText, "Party for Aoi")
+        XCTAssertEqual(filled.primaryFields.first?.value, "C3")
+        XCTAssertEqual(filled.barcode?.message, "TICKET-C3-{missing}")
+        XCTAssertNotEqual(filled.serialNumber, design.serialNumber)
+        XCTAssertNotEqual(filled.id, design.id)
+    }
+}
+
 final class ZipTests: XCTestCase {
     func testCRC32() {
         XCTAssertEqual(ZipWriter.crc32(Data("123456789".utf8)), 0xCBF43926)
@@ -114,6 +144,31 @@ final class PassJSONTests: XCTestCase {
         object.removeValue(forKey: "usesPosterLayout")
         let decoded = try JSONDecoder().decode(PassDesign.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertFalse(decoded.isPoster)
+    }
+
+    func testCodabarKeepsACode128Fallback() {
+        var design = PassDesign()
+        design.barcode = PassBarcode(format: .codabar, message: "A12345B")
+        let json = PassJSON.dictionary(for: design, passTypeIdentifier: "p", teamIdentifier: "t")
+        let codes = json["barcodes"] as? [[String: Any]]
+        XCTAssertEqual(codes?.map { $0["format"] as? String }, ["PKBarcodeFormatCodabar", "PKBarcodeFormatCode128"])
+        XCTAssertEqual((json["barcode"] as? [String: Any])?["format"] as? String, "PKBarcodeFormatCode128")
+    }
+
+    func testFeaturedActionsCapAtTwoAndSkipBlanks() {
+        var design = PassDesign()
+        var actions = (0..<4).map { index -> FeaturedAction in
+            var action = FeaturedAction()
+            action.url = "https://example.com/\(index)"
+            return action
+        }
+        actions[0].url = "  "
+        design.featuredActions = actions
+        let json = PassJSON.dictionary(for: design, passTypeIdentifier: "p", teamIdentifier: "t")
+        let encoded = json["featuredActions"] as? [[String: Any]]
+        XCTAssertEqual(encoded?.count, 2)
+        XCTAssertEqual(encoded?.first?["url"] as? String, "https://example.com/1")
+        XCTAssertEqual(encoded?.first?["type"] as? String, "shop")
     }
 
     func testUnicodeBarcodeSwitchesEncoding() {

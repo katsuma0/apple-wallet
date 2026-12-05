@@ -79,6 +79,7 @@ private struct ScannerView: UIViewControllerRepresentable {
                 case .qr, .microQR: format = .qr
                 case .pdf417, .microPDF417: format = .pdf417
                 case .aztec: format = .aztec
+                case .codabar: format = .codabar
                 default: format = .code128
                 }
                 onScan(message, format)

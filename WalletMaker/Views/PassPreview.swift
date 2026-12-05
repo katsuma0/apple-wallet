@@ -11,8 +11,7 @@ struct PassPreview: View {
     private var label: Color { design.labelColor.color }
 
     private func image(_ slot: ImageSlot) -> UIImage? {
-        guard design.imageSlots.contains(slot), let data = design.images[slot.rawValue] else { return nil }
-        return UIImage(data: data)
+        PassImages.preview(slot, design: design)
     }
 
     var body: some View {
@@ -24,6 +23,7 @@ struct PassPreview: View {
                     .overlay {
                         Image(uiImage: strip).resizable().scaledToFill()
                     }
+                    .clipped()
                     .overlay(alignment: .leading) {
                         primaryRow.padding(.horizontal, 16).shadow(radius: 3)
                     }
@@ -60,7 +60,7 @@ struct PassPreview: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(PassShape(style: design.style))
         .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
     }
 
@@ -155,6 +155,53 @@ struct PassPreview: View {
     }
 }
 
+/// The outline Wallet gives each style. You don't get to pick it separately. The style decides.
+struct PassShape: Shape {
+    let style: PassStyle
+
+    func path(in rect: CGRect) -> Path {
+        switch style {
+        case .coupon:
+            // Torn, perforated edges along the top and bottom.
+            let depth: CGFloat = 5
+            let teeth = max(8, Int(rect.width / 9))
+            let step = rect.width / CGFloat(teeth)
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY + depth))
+            for tooth in 0..<teeth {
+                let x = rect.minX + CGFloat(tooth) * step
+                path.addLine(to: CGPoint(x: x + step / 2, y: rect.minY))
+                path.addLine(to: CGPoint(x: x + step, y: rect.minY + depth))
+            }
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - depth))
+            for tooth in 0..<teeth {
+                let x = rect.maxX - CGFloat(tooth) * step
+                path.addLine(to: CGPoint(x: x - step / 2, y: rect.maxY))
+                path.addLine(to: CGPoint(x: x - step, y: rect.maxY - depth))
+            }
+            path.closeSubpath()
+            return path
+        case .eventTicket:
+            // A half-circle bite out of the top edge.
+            let radius: CGFloat = 12
+            let card = Path(roundedRect: rect, cornerRadius: 14)
+            let bite = Path(ellipseIn: CGRect(x: rect.midX - radius, y: rect.minY - radius, width: radius * 2, height: radius * 2))
+            return card.subtracting(bite)
+        case .boardingPass:
+            // Small notches on both sides, like a tear-off stub.
+            let radius: CGFloat = 7
+            let y = rect.minY + rect.height * 0.36
+            var path = Path(roundedRect: rect, cornerRadius: 14)
+            for x in [rect.minX, rect.maxX] {
+                path = path.subtracting(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)))
+            }
+            return path
+        case .generic, .storeCard:
+            return Path(roundedRect: rect, cornerRadius: 14)
+        }
+    }
+}
+
 enum BarcodeRenderer {
     private static let context = CIContext()
 
@@ -165,7 +212,8 @@ enum BarcodeRenderer {
         case .qr: filterName = "CIQRCodeGenerator"; encoding = .utf8
         case .pdf417: filterName = "CIPDF417BarcodeGenerator"; encoding = .isoLatin1
         case .aztec: filterName = "CIAztecCodeGenerator"; encoding = .isoLatin1
-        case .code128: filterName = "CICode128BarcodeGenerator"; encoding = .ascii
+        // iOS can't draw Codabar outside Wallet, so the preview borrows Code 128 bars for it.
+        case .code128, .codabar: filterName = "CICode128BarcodeGenerator"; encoding = .ascii
         }
         guard let data = barcode.message.data(using: encoding) ?? barcode.message.data(using: .utf8),
               let filter = CIFilter(name: filterName) else { return nil }

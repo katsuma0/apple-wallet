@@ -51,6 +51,7 @@ public enum BarcodeFormat: String, Codable, CaseIterable, Sendable, Identifiable
     case pdf417 = "PKBarcodeFormatPDF417"
     case aztec = "PKBarcodeFormatAztec"
     case code128 = "PKBarcodeFormatCode128"
+    case codabar = "PKBarcodeFormatCodabar"
 
     public var id: String { rawValue }
 
@@ -60,6 +61,7 @@ public enum BarcodeFormat: String, Codable, CaseIterable, Sendable, Identifiable
         case .pdf417: return "PDF417"
         case .aztec: return "Aztec"
         case .code128: return "Code 128"
+        case .codabar: return "Codabar (iOS 27)"
         }
     }
 }
@@ -181,6 +183,39 @@ public struct PassBeacon: Codable, Hashable, Identifiable, Sendable {
     public init() {}
 }
 
+/// How a photo sits inside its slot: zoom, position and a couple of color tweaks.
+public struct ImageEdit: Codable, Hashable, Sendable {
+    /// 1 fills the slot exactly. Bigger zooms in.
+    public var zoom = 1.0
+    /// -1 to 1. Slides the photo across whatever spills outside the slot.
+    public var offsetX = 0.0
+    public var offsetY = 0.0
+    /// -0.5 to 0.5.
+    public var brightness = 0.0
+    /// 0 is black and white, 1 is untouched, 2 is loud.
+    public var saturation = 1.0
+
+    public init() {}
+}
+
+/// One of the shortcut buttons iOS 27 shows on a pass.
+public struct FeaturedAction: Codable, Hashable, Identifiable, Sendable {
+    public var id = UUID()
+    public var type = "shop"
+    public var url = ""
+
+    public init() {}
+
+    public static let types: [(value: String, name: String)] = [
+        ("shop", "Shop"), ("order", "Order"), ("call", "Call"), ("place", "Directions"),
+        ("membershipBenefits", "Member Benefits"), ("viewOffersRewards", "Offers and Rewards"),
+        ("addToBalance", "Add to Balance"), ("bookAppointment", "Book Appointment"),
+        ("viewSchedule", "View Schedule"), ("watchTrailer", "Watch Trailer"),
+        ("listenToMusic", "Listen to Music"), ("bookCar", "Book a Car"),
+        ("bookFlight", "Book a Flight"), ("bookStay", "Book a Stay")
+    ]
+}
+
 public struct PassNFC: Codable, Hashable, Sendable {
     public var message = ""
     public var encryptionPublicKey = ""
@@ -215,6 +250,9 @@ public struct PassDesign: Codable, Hashable, Identifiable, Sendable {
 
     /// iOS 27 poster layout for generic passes. Optional so designs saved by older builds still load.
     public var usesPosterLayout: Bool?
+    public var imageEdits: [String: ImageEdit]?
+    public var featuredActions: [FeaturedAction]?
+    public var expiryReminder: Bool?
 
     public var locations: [PassLocation] = []
     public var beacons: [PassBeacon] = []

@@ -1,10 +1,12 @@
 import SwiftUI
 import CoreLocation
+import MapKit
 import PassCore
 
 struct LocationsEditor: View {
     @Binding var locations: [PassLocation]
     @StateObject private var fetcher = LocationFetcher()
+    @State private var showingSearch = false
 
     var body: some View {
         Form {
@@ -29,6 +31,11 @@ struct LocationsEditor: View {
 
             Section {
                 Button {
+                    showingSearch = true
+                } label: {
+                    Label("Search for a Place", systemImage: "magnifyingglass")
+                }
+                Button {
                     fetcher.request { coordinate in
                         locations.append(PassLocation(latitude: coordinate.latitude, longitude: coordinate.longitude))
                     }
@@ -49,7 +56,111 @@ struct LocationsEditor: View {
             }
             .disabled(locations.count >= 10)
         }
-        .navigationTitle("Locations")
+        .navigationTitle("Places")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showingSearch) {
+            PlaceSearchView { place in
+                if locations.count < 10 { locations.append(place) }
+            }
+        }
+    }
+}
+
+/// Type a place name, tap a result, done. No coordinates to copy.
+struct PlaceSearchView: View {
+    @Environment(\.dismiss) private var dismiss
+    let onPick: (PassLocation) -> Void
+
+    @State private var query = ""
+    @State private var results: [MKMapItem] = []
+    @State private var searching = false
+    @State private var searched = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if searching {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if searched && results.isEmpty {
+                    Text("Nothing found. Try a street address or a more specific name.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(results, id: \.self) { item in
+                    Button {
+                        let coordinate = item.placemark.coordinate
+                        onPick(PassLocation(latitude: coordinate.latitude, longitude: coordinate.longitude, relevantText: item.name ?? ""))
+                        dismiss()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name ?? "Unnamed place").foregroundStyle(.primary)
+                            if let address = item.placemark.title, !address.isEmpty {
+                                Text(address).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Gym, cafe, address")
+            .onSubmit(of: .search) { search() }
+            .navigationTitle("Find a Place")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func search() {
+        let text = query.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        searching = true
+        Task {
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = text
+            let response = try? await MKLocalSearch(request: request).start()
+            results = response?.mapItems ?? []
+            searching = false
+            searched = true
+        }
+    }
+}
+
+struct FeaturedActionsEditor: View {
+    @Binding var actions: [FeaturedAction]
+
+    var body: some View {
+        Form {
+            ForEach($actions) { $action in
+                Section {
+                    Picker("Button", selection: $action.type) {
+                        ForEach(FeaturedAction.types, id: \.value) { type in
+                            Text(type.name).tag(type.value)
+                        }
+                    }
+                    TextField("https://example.com or tel:+15550100", text: $action.url)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                    Button("Remove", role: .destructive) {
+                        actions.removeAll { $0.id == action.id }
+                    }
+                }
+            }
+
+            Section {
+                Button {
+                    actions.append(FeaturedAction())
+                } label: {
+                    Label("Add Button", systemImage: "plus")
+                }
+                .disabled(actions.count >= 2)
+            } footer: {
+                Text("New in iOS 27. Wallet shows up to two shortcut buttons on the pass, like Shop or Call. Wallet picks the icon and wording from the type. You supply where it goes. Older iPhones ignore these.")
+            }
+        }
+        .navigationTitle("Action Buttons")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

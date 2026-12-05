@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import PassCore
 
 struct PassListView: View {
@@ -8,6 +9,9 @@ struct PassListView: View {
     @State private var path: [UUID] = []
     @State private var showingTemplates = false
     @State private var showingSettings = false
+    @State private var showingImporter = false
+    @State private var shareItem: ShareItem?
+    @State private var alert: AlertMessage?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -16,7 +20,7 @@ struct PassListView: View {
                     ContentUnavailableView {
                         Label("No passes yet", systemImage: "wallet.pass")
                     } description: {
-                        Text("Tap the plus and build your first one. Loyalty cards are the quickest win.")
+                        Text("Tap the plus and build your first one. Loyalty cards are the quickest win. Press and hold a pass later to back it up or send it to a friend.")
                     } actions: {
                         Button("Make a Pass") { showingTemplates = true }
                             .buttonStyle(.borderedProminent)
@@ -36,6 +40,25 @@ struct PassListView: View {
                         ForEach(store.passes) { design in
                             NavigationLink(value: design.id) {
                                 PassRow(design: design)
+                            }
+                            .contextMenu {
+                                Button {
+                                    store.duplicate(design)
+                                } label: {
+                                    Label("Duplicate", systemImage: "plus.square.on.square")
+                                }
+                                Button {
+                                    if let url = try? store.backupFile(for: design) {
+                                        shareItem = ShareItem(urls: [url])
+                                    }
+                                } label: {
+                                    Label("Back Up or Send Design", systemImage: "square.and.arrow.up")
+                                }
+                                Button(role: .destructive) {
+                                    store.delete(design)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
@@ -72,13 +95,38 @@ struct PassListView: View {
                     .accessibilityLabel("Settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingTemplates = true
+                    Menu {
+                        Button {
+                            showingTemplates = true
+                        } label: {
+                            Label("New Pass", systemImage: "plus")
+                        }
+                        Button {
+                            showingImporter = true
+                        } label: {
+                            Label("Import a Design File", systemImage: "square.and.arrow.down")
+                        }
                     } label: {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel("New pass")
+                    .accessibilityLabel("Add")
                 }
+            }
+            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
+                guard case .success(let url) = result else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    try store.importDesign(from: Data(contentsOf: url))
+                } catch {
+                    alert = AlertMessage(title: "Not a design file", body: "Pick a .walletdesign.json file that this app exported.")
+                }
+            }
+            .sheet(item: $shareItem) { item in
+                ActivityView(items: item.urls)
+            }
+            .alert(item: $alert) { message in
+                Alert(title: Text(message.title), message: Text(message.body), dismissButton: .default(Text("OK")))
             }
             .sheet(isPresented: $showingTemplates) {
                 TemplatePicker { design in
