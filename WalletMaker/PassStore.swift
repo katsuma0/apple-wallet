@@ -1,0 +1,74 @@
+import Foundation
+import PassCore
+
+/// Keeps your pass designs on disk, one JSON file each.
+@MainActor
+final class PassStore: ObservableObject {
+    @Published private(set) var passes: [PassDesign] = []
+
+    private let folder: URL
+    private var pendingWrites: [UUID: Task<Void, Never>] = [:]
+
+    init() {
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        folder = documents.appendingPathComponent("Passes", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        load()
+    }
+
+    func add(_ design: PassDesign) {
+        var copy = design
+        copy.modified = Date()
+        passes.insert(copy, at: 0)
+        write(copy)
+    }
+
+    /// Updates the in-memory copy right away and writes to disk once you stop typing.
+    func update(_ design: PassDesign) {
+        var copy = design
+        copy.modified = Date()
+        if let index = passes.firstIndex(where: { $0.id == copy.id }) {
+            passes[index] = copy
+        } else {
+            passes.insert(copy, at: 0)
+        }
+        pendingWrites[copy.id]?.cancel()
+        pendingWrites[copy.id] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            guard !Task.isCancelled else { return }
+            self?.write(copy)
+        }
+    }
+
+    func duplicate(_ design: PassDesign) {
+        var copy = design
+        copy.id = UUID()
+        copy.serialNumber = UUID().uuidString
+        add(copy)
+    }
+
+    func delete(_ design: PassDesign) {
+        pendingWrites[design.id]?.cancel()
+        pendingWrites[design.id] = nil
+        passes.removeAll { $0.id == design.id }
+        try? FileManager.default.removeItem(at: fileURL(for: design.id))
+    }
+
+    private func fileURL(for id: UUID) -> URL {
+        folder.appendingPathComponent("\(id.uuidString).json")
+    }
+
+    private func write(_ design: PassDesign) {
+        guard let data = try? JSONEncoder().encode(design) else { return }
+        try? data.write(to: fileURL(for: design.id), options: .atomic)
+    }
+
+    private func load() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let decoder = JSONDecoder()
+        passes = files
+            .filter { $0.pathExtension == "json" }
+            .compactMap { try? decoder.decode(PassDesign.self, from: Data(contentsOf: $0)) }
+            .sorted { $0.modified > $1.modified }
+    }
+}
