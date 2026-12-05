@@ -13,6 +13,25 @@ enum PassImages {
     }()
     private static let ciContext = CIContext()
 
+    /// Plain 8-bit sRGB output. Left to itself, an iPhone renders camera photos as 16-bit wide-color PNGs,
+    /// and Wallet throws out any pass that contains one.
+    static func standardFormat(opaque: Bool = false, wideColor: Bool = false) -> UIGraphicsImageRendererFormat {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = opaque
+        format.preferredRange = wideColor ? .extended : .standard
+        return format
+    }
+
+    /// Test renders for the poster self-check.
+    static func testRender(_ data: Data, pixels: CGSize, opaque: Bool = false, wideColor: Bool = false) -> Data? {
+        guard let image = sourceImage(data) else { return nil }
+        let format = standardFormat(opaque: opaque, wideColor: wideColor)
+        return UIGraphicsImageRenderer(size: pixels, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: pixels))
+        }.pngData()
+    }
+
     // MARK: Layout
 
     static func layout(for slot: ImageSlot, design: PassDesign) -> (size: CGSize, mode: Mode) {
@@ -101,9 +120,7 @@ enum PassImages {
         let longest = max(image.size.width, image.size.height)
         let ratio = min(1, maxDimension / max(longest, 1))
         let target = CGSize(width: max(1, image.size.width * ratio), height: max(1, image.size.height * ratio))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
+        let format = standardFormat()
         return UIGraphicsImageRenderer(size: target, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: target))
         }.pngData()
@@ -169,9 +186,7 @@ enum PassImages {
     private static func render(_ image: UIImage, points: CGSize, mode: Mode, scale: CGFloat, edit: ImageEdit) -> UIImage {
         let box = CGSize(width: points.width * scale, height: points.height * scale)
         let imageSize = CGSize(width: max(image.size.width, 1), height: max(image.size.height, 1))
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
+        let format = standardFormat()
 
         switch mode {
         case .fill:
@@ -219,9 +234,7 @@ enum PassImages {
 
     private static func placeholderIcon(for design: PassDesign) -> UIImage {
         let size = CGSize(width: 174, height: 174)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = false
+        let format = standardFormat()
         return UIGraphicsImageRenderer(size: size, format: format).image { _ in
             UIColor(design.backgroundColor).setFill()
             UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 38).fill()

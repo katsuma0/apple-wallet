@@ -53,33 +53,39 @@ enum PassExporter {
 
         typealias Variant = (name: String, json: [String: Any], files: [String: Data])
         var variants: [Variant] = []
-        func add(_ name: String, files: [String: Data]? = nil, _ change: (inout [String: Any]) -> Void) {
+        func add(_ name: String, files: [String: Data]? = nil, _ change: (inout [String: Any]) -> Void = { _ in }) {
             var json = baseJSON
             change(&json)
             variants.append((name, json, files ?? baseFiles))
         }
-        add("1 as built") { _ in }
+        /// Swaps all three artwork files for a test render of the original photo.
+        func artwork(pixels: CGSize, opaque: Bool = false, wideColor: Bool = false) -> [String: Data] {
+            var files = noArtwork(baseFiles)
+            if let source = design.images[ImageSlot.background.rawValue],
+               let data = PassImages.testRender(source, pixels: pixels, opaque: opaque, wideColor: wideColor) {
+                files["artwork.png"] = data
+                files["artwork@2x.png"] = data
+                files["artwork@3x.png"] = data
+            }
+            return files
+        }
+        var renamed = noArtwork(baseFiles)
+        for (name, data) in baseFiles where name.hasPrefix("artwork") {
+            renamed[name.replacingOccurrences(of: "artwork", with: "extra")] = data
+        }
+        let full = CGSize(width: 1074, height: 1344)
+
+        add("1 as built")
         add("2 no posterGeneric key") { $0["posterGeneric"] = nil }
-        add("3 no generic key") { $0["generic"] = nil }
-        add("4 sample fields in both") { $0["generic"] = sample; $0["posterGeneric"] = samplePoster }
-        add("5 sample fields, poster only") { $0["generic"] = nil; $0["posterGeneric"] = samplePoster }
-        add("6 as built, no artwork", files: noArtwork(baseFiles)) { _ in }
-        add("7 sample fields, no artwork", files: noArtwork(baseFiles)) { $0["generic"] = sample; $0["posterGeneric"] = samplePoster }
-        add("8 sample fields + style schemes") {
-            $0["generic"] = sample
-            $0["posterGeneric"] = samplePoster
-            $0["preferredStyleSchemes"] = ["posterGeneric", "generic"]
-        }
-        add("9 sample fields, artwork 2x 3x only", files: baseFiles.filter { $0.key != "artwork.png" }) {
-            $0["generic"] = sample
-            $0["posterGeneric"] = samplePoster
-        }
-        add("10 sample fields + QR code") {
-            $0["generic"] = sample
-            $0["posterGeneric"] = samplePoster
-            let code: [String: Any] = ["format": "PKBarcodeFormatQR", "message": "test", "messageEncoding": "iso-8859-1"]
-            $0["barcodes"] = [code]
-        }
+        add("3 no artwork", files: noArtwork(baseFiles))
+        add("4 artwork renamed extra.png", files: renamed)
+        add("5 tiny artwork 36x45", files: artwork(pixels: CGSize(width: 36, height: 45)))
+        add("6 artwork 358x448", files: artwork(pixels: CGSize(width: 358, height: 448)))
+        add("7 full size, wide color", files: artwork(pixels: full, wideColor: true))
+        add("8 full size, 8-bit", files: artwork(pixels: full))
+        add("9 full size, 8-bit, no alpha", files: artwork(pixels: full, opaque: true))
+        add("10 only artwork.png", files: baseFiles.filter { !$0.key.hasPrefix("artwork@") })
+        add("11 sample fields in both") { $0["generic"] = sample; $0["posterGeneric"] = samplePoster }
 
         var lines = ["Poster check (send this to whoever built the app):"]
         for variant in variants {
@@ -95,8 +101,8 @@ enum PassExporter {
             }
             lines.append("\(variant.name): \(verdict)")
         }
-        let names = baseFiles.keys.sorted().joined(separator: ", ")
-        lines.append("Files: \(names)")
+        let sizes = baseFiles.keys.sorted().map { "\($0) \((baseFiles[$0]?.count ?? 0) / 1024)K" }.joined(separator: ", ")
+        lines.append("Files: \(sizes)")
         return lines.joined(separator: "\n")
     }
 
