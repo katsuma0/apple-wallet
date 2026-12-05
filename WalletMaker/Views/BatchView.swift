@@ -124,7 +124,7 @@ struct BatchView: View {
                     shareItem = ShareItem(urls: urls)
                 }
             } catch {
-                alert = AlertMessage(title: "That didn't work", body: error.localizedDescription)
+                alert = AlertMessage(title: "That didn't work", body: PassExporter.describe(error))
             }
         }
     }

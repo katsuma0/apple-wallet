@@ -406,24 +406,9 @@ struct PassEditorView: View {
                     shareItem = ShareItem(urls: [try PassExporter.temporaryFile(for: data, named: design.title)])
                 }
             } catch {
-                alert = AlertMessage(title: "That didn't work", body: describe(error))
+                alert = AlertMessage(title: "That didn't work", body: PassExporter.describe(error))
             }
         }
-    }
-
-    /// Wallet's own messages are vague, so tack on the error code. It tells you whether the data or the signature failed.
-    private func describe(_ error: Error) -> String {
-        let detail = error as NSError
-        guard detail.domain == PKPassKitErrorDomain else { return error.localizedDescription }
-        let reason: String
-        switch detail.code {
-        case 1: reason = "Wallet didn't like something inside the pass (code 1, invalid data)."
-        case 2: reason = "Wallet doesn't support this pass version (code 2)."
-        case 3: reason = "Wallet rejected the signature (code 3). Check the certificate in Settings."
-        case 4: reason = "This app isn't allowed to add that pass (code 4)."
-        default: reason = "Code \(detail.code)."
-        }
-        return "\(error.localizedDescription) \(reason)"
     }
 }
 
