@@ -16,7 +16,8 @@ enum PassImages {
     // MARK: Layout
 
     static func layout(for slot: ImageSlot, design: PassDesign) -> (size: CGSize, mode: Mode) {
-        if design.isPoster, slot == .background { return (CGSize(width: 375, height: 480), .fill) }
+        // Apple's guidelines: poster artwork is 358 by 448 points.
+        if design.isPoster, slot == .background { return (CGSize(width: 358, height: 448), .fill) }
         switch slot {
         case .icon: return (CGSize(width: 29, height: 29), .fill)
         case .logo: return (CGSize(width: 160, height: 50), .fit)
@@ -57,10 +58,17 @@ enum PassImages {
                 continue
             }
             let layout = layout(for: slot, design: design)
+            // Posters read their full-card photo from artwork.png, not background.png.
+            let name = (design.isPoster && slot == .background) ? "artwork" : slot.rawValue
             for scale in 1...3 {
                 let suffix = scale == 1 ? "" : "@\(scale)x"
                 let rendered = render(source, points: layout.size, mode: layout.mode, scale: CGFloat(scale), edit: edit)
-                files["\(slot.rawValue)\(suffix).png"] = rendered.pngData()
+                files["\(name)\(suffix).png"] = rendered.pngData()
+                // Posters also want their logo under a second name, at most 126 by 30 points.
+                if design.isPoster, slot == .logo {
+                    let small = render(source, points: CGSize(width: 126, height: 30), mode: .fit, scale: CGFloat(scale), edit: edit)
+                    files["primaryLogo\(suffix).png"] = small.pngData()
+                }
             }
         }
         return files
