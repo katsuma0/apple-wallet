@@ -85,6 +85,24 @@ public enum PassJSON {
         if design.style == .boardingPass { body["transitType"] = design.transitType.rawValue }
         json[design.style.rawValue] = body
 
+        // iOS 27 picks posterGeneric when it's there. Older systems fall back to the generic block above.
+        if design.isPoster {
+            var poster: [String: Any] = [:]
+            let posterGroups: [(String, String, [PassField], Bool)] = [
+                ("headerFields", "header", Array(design.headerFields.prefix(1)), false),
+                ("primaryFields", "primary", Array((design.primaryFields + design.secondaryFields).prefix(4)), false),
+                ("footerFields", "footer", Array(design.auxiliaryFields.prefix(2)), false),
+                ("backFields", "back", design.backFields, true)
+            ]
+            for (key, prefix, fields, isBack) in posterGroups {
+                let encoded = fields.enumerated().map { index, field in
+                    fieldDictionary(field, key: "\(prefix)\(index)", allowsAlignment: false, isBack: isBack)
+                }
+                if !encoded.isEmpty { poster[key] = encoded }
+            }
+            json["posterGeneric"] = poster
+        }
+
         return json
     }
 

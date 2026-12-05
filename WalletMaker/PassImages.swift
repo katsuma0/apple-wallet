@@ -5,7 +5,8 @@ import PassCore
 enum PassImages {
     private enum Mode { case fill, fit }
 
-    private static func layout(for slot: ImageSlot, style: PassStyle) -> (size: CGSize, mode: Mode) {
+    private static func layout(for slot: ImageSlot, style: PassStyle, poster: Bool) -> (size: CGSize, mode: Mode) {
+        if poster, slot == .background { return (CGSize(width: 375, height: 480), .fill) }
         switch slot {
         case .icon: return (CGSize(width: 29, height: 29), .fill)
         case .logo: return (CGSize(width: 160, height: 50), .fit)
@@ -18,7 +19,7 @@ enum PassImages {
 
     static func files(for design: PassDesign) -> [String: Data] {
         var files: [String: Data] = [:]
-        var slots = design.style.supportedImages
+        var slots = design.imageSlots
         // On event tickets a strip wins and Wallet drops the background and thumbnail.
         if design.style == .eventTicket, design.images[ImageSlot.strip.rawValue] != nil {
             slots.removeAll { $0 == .background || $0 == .thumbnail }
@@ -33,7 +34,7 @@ enum PassImages {
             } else {
                 continue
             }
-            let layout = layout(for: slot, style: design.style)
+            let layout = layout(for: slot, style: design.style, poster: design.isPoster)
             for scale in 1...3 {
                 let suffix = scale == 1 ? "" : "@\(scale)x"
                 let rendered = render(source, points: layout.size, mode: layout.mode, scale: CGFloat(scale))

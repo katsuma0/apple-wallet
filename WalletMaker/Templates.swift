@@ -13,6 +13,31 @@ struct PassTemplate: Identifiable {
         PassTemplate(name: "Blank", blurb: "Start from nothing.", symbol: "rectangle.portrait") {
             PassDesign()
         },
+        PassTemplate(name: "Photo Card", blurb: "Just a photo in your Wallet. No reason needed.", symbol: "photo") {
+            var design = PassDesign()
+            design.style = .storeCard
+            design.organizationName = "Photo"
+            design.passDescription = "Photo card"
+            design.backgroundColor = .black
+            return design
+        },
+        PassTemplate(name: "Photo Ticket", blurb: "Blurred photo across the card, sharp copy in the corner.", symbol: "photo.on.rectangle") {
+            var design = PassDesign()
+            design.style = .eventTicket
+            design.organizationName = "Photo"
+            design.passDescription = "Photo ticket"
+            design.primaryFields = [PassField(label: "", value: "Good times")]
+            return design
+        },
+        PassTemplate(name: "Photo Poster", blurb: "Full-card photo using the new iOS 27 poster look. Experimental.", symbol: "photo.artframe") {
+            var design = PassDesign()
+            design.style = .generic
+            design.usesPosterLayout = true
+            design.organizationName = "Photo"
+            design.passDescription = "Photo poster"
+            design.backgroundColor = .black
+            return design
+        },
         PassTemplate(name: "Loyalty Card", blurb: "Scan your plastic card's barcode and ditch it.", symbol: "creditcard") {
             var design = PassDesign()
             design.style = .storeCard

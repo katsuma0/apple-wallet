@@ -11,6 +11,7 @@ An iPhone app that builds your own Apple Wallet passes and signs them right on t
 - **Fields**: header, primary, secondary, auxiliary and back. Text, dates, numbers or currency, with alignment and change messages.
 - **Lock screen triggers**: up to 10 locations (including "where I'm standing right now"), iBeacons, a relevant date and an expiry date.
 - **Extras**: block sharing, void a pass, group tickets, serial numbers, an update server URL, and the NFC payload block.
+- **Photo passes**: Photo Card, Photo Ticket and an experimental full-card Photo Poster for iOS 27.
 - **Templates**: loyalty card, membership, event ticket, boarding pass, coupon, contact card and Wi-Fi login.
 - **Updates**: edit a pass you already added and tap Add again. The copy in Wallet gets replaced.
 

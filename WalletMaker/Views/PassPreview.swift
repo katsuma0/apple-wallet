@@ -11,7 +11,7 @@ struct PassPreview: View {
     private var label: Color { design.labelColor.color }
 
     private func image(_ slot: ImageSlot) -> UIImage? {
-        guard design.style.supportedImages.contains(slot), let data = design.images[slot.rawValue] else { return nil }
+        guard design.imageSlots.contains(slot), let data = design.images[slot.rawValue] else { return nil }
         return UIImage(data: data)
     }
 
@@ -56,7 +56,7 @@ struct PassPreview: View {
             ZStack {
                 design.backgroundColor.color
                 if image(.strip) == nil, let background = image(.background) {
-                    Image(uiImage: background).resizable().scaledToFill().blur(radius: 14).opacity(0.85)
+                    Image(uiImage: background).resizable().scaledToFill().blur(radius: design.isPoster ? 0 : 14).opacity(design.isPoster ? 1 : 0.85)
                 }
             }
         }

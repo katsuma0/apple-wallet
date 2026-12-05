@@ -77,7 +77,7 @@ public enum ImageSlot: String, Codable, CaseIterable, Sendable, Identifiable {
         case .logo: return "Top left corner of the pass. Wide and short."
         case .strip: return "The big banner behind the primary fields."
         case .thumbnail: return "Small photo on the right side. Great for a face or a product."
-        case .background: return "Blurred full-card background. Event tickets only."
+        case .background: return "Full-card photo. Blurred on event tickets, sharp on posters."
         case .footer: return "Thin image right above the barcode. Boarding passes only."
         }
     }
@@ -213,6 +213,9 @@ public struct PassDesign: Codable, Hashable, Identifiable, Sendable {
 
     public var barcode: PassBarcode?
 
+    /// iOS 27 poster layout for generic passes. Optional so designs saved by older builds still load.
+    public var usesPosterLayout: Bool?
+
     public var locations: [PassLocation] = []
     public var beacons: [PassBeacon] = []
     public var relevantDate: Date?
@@ -229,6 +232,13 @@ public struct PassDesign: Codable, Hashable, Identifiable, Sendable {
     public var images: [String: Data] = [:]
 
     public init() {}
+
+    public var isPoster: Bool { style == .generic && usesPosterLayout == true }
+
+    /// Image slots worth offering for this design.
+    public var imageSlots: [ImageSlot] {
+        isPoster ? style.supportedImages + [.background] : style.supportedImages
+    }
 
     public var title: String {
         if !logoText.isEmpty { return logoText }

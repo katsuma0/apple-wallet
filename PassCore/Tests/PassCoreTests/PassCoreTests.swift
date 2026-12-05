@@ -91,6 +91,31 @@ final class PassJSONTests: XCTestCase {
         XCTAssertEqual(barcode?["messageEncoding"] as? String, "iso-8859-1")
     }
 
+    func testPosterAddsSecondStyleBlock() {
+        var design = PassDesign()
+        design.usesPosterLayout = true
+        design.primaryFields = [PassField(label: "A", value: "1")]
+        design.secondaryFields = (0..<5).map { PassField(label: "S\($0)", value: "v") }
+        design.auxiliaryFields = (0..<3).map { PassField(label: "X\($0)", value: "v") }
+        let json = PassJSON.dictionary(for: design, passTypeIdentifier: "p", teamIdentifier: "t")
+        let poster = json["posterGeneric"] as? [String: Any]
+        XCTAssertNotNil(json["generic"], "older iOS needs the fallback block")
+        XCTAssertEqual((poster?["primaryFields"] as? [[String: Any]])?.count, 4)
+        XCTAssertEqual((poster?["footerFields"] as? [[String: Any]])?.count, 2)
+        XCTAssertTrue(design.imageSlots.contains(.background))
+
+        design.style = .storeCard
+        XCTAssertNil(PassJSON.dictionary(for: design, passTypeIdentifier: "p", teamIdentifier: "t")["posterGeneric"])
+        XCTAssertFalse(design.imageSlots.contains(.background))
+    }
+
+    func testOlderSavedDesignStillLoads() throws {
+        var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(PassDesign())) as! [String: Any]
+        object.removeValue(forKey: "usesPosterLayout")
+        let decoded = try JSONDecoder().decode(PassDesign.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertFalse(decoded.isPoster)
+    }
+
     func testUnicodeBarcodeSwitchesEncoding() {
         var design = PassDesign()
         design.barcode = PassBarcode(format: .qr, message: "こんにちは")

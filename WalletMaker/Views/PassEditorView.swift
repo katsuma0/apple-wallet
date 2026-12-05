@@ -95,6 +95,12 @@ struct PassEditorView: View {
                     ForEach(TransitType.allCases) { Text($0.displayName).tag($0) }
                 }
             }
+            if design.style == .generic {
+                Toggle("Poster layout (iOS 27)", isOn: Binding(
+                    get: { design.usesPosterLayout ?? false },
+                    set: { design.usesPosterLayout = $0 }
+                ))
+            }
             LabeledContent("Logo text") {
                 TextField("Shown next to the logo", text: $design.logoText).multilineTextAlignment(.trailing)
             }
@@ -117,7 +123,7 @@ struct PassEditorView: View {
 
     private var images: some View {
         Section {
-            ForEach(design.style.supportedImages) { slot in
+            ForEach(design.imageSlots) { slot in
                 ImageSlotRow(slot: slot, data: Binding(
                     get: { design.images[slot.rawValue] },
                     set: { design.images[slot.rawValue] = $0 }
@@ -131,6 +137,9 @@ struct PassEditorView: View {
     }
 
     private var imageFooter: String {
+        if design.isPoster {
+            return "Experimental. Posters are new in iOS 27 and Apple hasn't documented which image file fills the card. This sends your Background photo and hopes. If it doesn't show, use the Photo Card template instead. Older iPhones get the plain generic layout."
+        }
         switch design.style {
         case .eventTicket:
             return "Use a strip, or a background plus thumbnail. Wallet won't show all three. Skip the icon and you get a lettered one."
