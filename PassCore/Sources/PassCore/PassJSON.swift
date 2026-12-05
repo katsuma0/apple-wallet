@@ -118,7 +118,9 @@ public enum PassJSON {
             }
             json["posterGeneric"] = poster
             // Poster event tickets take this key for the footer strip. Whether poster generic honors it is unconfirmed.
-            json["footerBackgroundColor"] = design.backgroundColor.cssString
+            json["footerBackgroundColor"] = design.transparentFooter == true
+                ? "rgba(0, 0, 0, 0)"
+                : design.backgroundColor.cssString
         }
 
         return json

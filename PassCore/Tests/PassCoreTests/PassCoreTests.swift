@@ -133,6 +133,10 @@ final class PassJSONTests: XCTestCase {
         XCTAssertEqual((poster?["primaryFields"] as? [[String: Any]])?.count, 4)
         XCTAssertEqual((poster?["footerFields"] as? [[String: Any]])?.count, 2)
         XCTAssertTrue(design.imageSlots.contains(.background))
+        XCTAssertEqual(json["footerBackgroundColor"] as? String, design.backgroundColor.cssString)
+        design.transparentFooter = true
+        let clear = PassJSON.dictionary(for: design, passTypeIdentifier: "p", teamIdentifier: "t")
+        XCTAssertEqual(clear["footerBackgroundColor"] as? String, "rgba(0, 0, 0, 0)")
 
         design.style = .storeCard
         XCTAssertNil(PassJSON.dictionary(for: design, passTypeIdentifier: "p", teamIdentifier: "t")["posterGeneric"])
@@ -162,6 +166,7 @@ final class PassJSONTests: XCTestCase {
         var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(PassDesign())) as! [String: Any]
         object.removeValue(forKey: "usesPosterLayout")
         object.removeValue(forKey: "canvases")
+        object.removeValue(forKey: "transparentFooter")
         let decoded = try JSONDecoder().decode(PassDesign.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertFalse(decoded.isPoster)
     }

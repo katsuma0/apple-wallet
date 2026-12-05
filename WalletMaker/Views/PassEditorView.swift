@@ -128,6 +128,12 @@ struct PassEditorView: View {
                     set: { design.usesPosterLayout = $0 }
                 ))
             }
+            if design.isPoster {
+                Toggle("Transparent footer (experiment)", isOn: Binding(
+                    get: { design.transparentFooter ?? false },
+                    set: { design.transparentFooter = $0 }
+                ))
+            }
             LabeledContent("Logo text") {
                 TextField("Shown next to the logo", text: $design.logoText).multilineTextAlignment(.trailing)
             }
