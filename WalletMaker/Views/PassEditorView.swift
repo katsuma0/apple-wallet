@@ -217,7 +217,7 @@ struct PassEditorView: View {
 
     private var imageFooter: String {
         if design.isPoster {
-            return "Posters are new in iOS 27 and still experimental here. Your Background photo fills the whole card. Older iPhones get the plain generic layout."
+            return "Your Background photo fills the top three quarters of the card. Wallet keeps the bottom as a footer for a barcode or an Auxiliary field, and you can't push the photo into it. The Background color is sent as the footer color, though Wallet may pick its own from the photo. Older iPhones get the plain generic layout."
         }
         switch design.style {
         case .eventTicket:

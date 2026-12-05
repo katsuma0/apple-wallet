@@ -31,9 +31,13 @@ struct PhotoEditorView: View {
             ScrollView {
                 VStack(spacing: 18) {
                     canvas
-                    Text("Drag to move. Pinch or slide to zoom.")
+                    Text(design.isPoster && slot == .background
+                         ? "Drag to move. Pinch or slide to zoom. Wallet hides roughly the bottom fifth of a poster photo behind its footer, so keep the good stuff higher up."
+                         : "Drag to move. Pinch or slide to zoom.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
 
                     VStack(spacing: 12) {
                         slider("Zoom", symbol: "plus.magnifyingglass", value: binding(\.zoom), range: 1...6)

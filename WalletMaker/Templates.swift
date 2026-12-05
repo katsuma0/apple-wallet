@@ -29,7 +29,7 @@ struct PassTemplate: Identifiable {
             design.primaryFields = [PassField(label: "", value: "Good times")]
             return design
         },
-        PassTemplate(name: "Photo Poster", blurb: "Full-card photo using the new iOS 27 poster look. Experimental.", symbol: "photo.artframe") {
+        PassTemplate(name: "Photo Poster", blurb: "A big photo over most of the card, using the new iOS 27 poster look.", symbol: "photo.artframe") {
             var design = PassDesign()
             design.style = .generic
             design.usesPosterLayout = true

@@ -52,11 +52,29 @@ struct PassPreview: View {
         }
         .padding(16)
         .frame(maxWidth: 340, minHeight: 400)
+        .aspectRatio(design.isPoster ? 358.0 / 486.0 : nil, contentMode: .fit)
         .background {
-            ZStack {
-                design.backgroundColor.color
-                if image(.strip) == nil, let background = image(.background) {
-                    Image(uiImage: background).resizable().scaledToFill().blur(radius: design.isPoster ? 0 : 14).opacity(design.isPoster ? 1 : 0.85)
+            if design.isPoster {
+                // Measured from a real iOS 27 poster: the photo fills the top three quarters and
+                // Wallet keeps the rest as a solid footer for its own fields and barcode.
+                GeometryReader { geometry in
+                    ZStack(alignment: .top) {
+                        design.backgroundColor.color
+                        if let artwork = image(.background) {
+                            Image(uiImage: artwork)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: geometry.size.width, height: geometry.size.height * 0.755, alignment: .top)
+                                .clipped()
+                        }
+                    }
+                }
+            } else {
+                ZStack {
+                    design.backgroundColor.color
+                    if image(.strip) == nil, let background = image(.background) {
+                        Image(uiImage: background).resizable().scaledToFill().blur(radius: 14).opacity(0.85)
+                    }
                 }
             }
         }
