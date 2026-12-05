@@ -189,8 +189,8 @@ struct PassShape: Shape {
             return card.subtracting(bite)
         case .boardingPass:
             // Small notches on both sides, like a tear-off stub.
-            let radius: CGFloat = 7
-            let y = rect.minY + rect.height * 0.36
+            let radius: CGFloat = 5
+            let y = rect.minY + rect.height * 0.25
             var path = Path(roundedRect: rect, cornerRadius: 14)
             for x in [rect.minX, rect.maxX] {
                 path = path.subtracting(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)))

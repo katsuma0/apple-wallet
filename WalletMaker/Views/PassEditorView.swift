@@ -146,7 +146,7 @@ struct PassEditorView: View {
         switch design.style {
         case .coupon: return "Shape: Wallet gives coupons torn, perforated edges on the top and bottom."
         case .eventTicket: return "Shape: Wallet cuts a half-circle notch out of the top of event tickets."
-        case .boardingPass: return "Shape: Wallet draws boarding passes as a ticket with a stub. The exact notches change between iOS versions."
+        case .boardingPass: return "Shape: Wallet cuts a small notch into the left and right edges of boarding passes, about a quarter of the way down, like a tear-off stub."
         case .generic, .storeCard: return "Shape: a plain rounded card. Want torn edges or a notch? Switch the style to Coupon or Event Ticket. The style is the only thing that changes the outline."
         }
     }
