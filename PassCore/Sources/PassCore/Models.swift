@@ -198,6 +198,57 @@ public struct ImageEdit: Codable, Hashable, Sendable {
     public init() {}
 }
 
+/// One thing on a free-form canvas: a piece of text or a photo, placed wherever you like.
+public struct CanvasLayer: Codable, Hashable, Identifiable, Sendable {
+    public enum Kind: String, Codable, Sendable { case text, image }
+
+    public enum Mask: String, Codable, CaseIterable, Identifiable, Sendable {
+        case none, rounded, circle
+
+        public var id: String { rawValue }
+        public var displayName: String {
+            switch self {
+            case .none: return "Full"
+            case .rounded: return "Rounded"
+            case .circle: return "Circle"
+            }
+        }
+    }
+
+    public var id = UUID()
+    public var kind: Kind
+    public var text = "Your text"
+    /// Empty means the system font. ".rounded", ".serif" and ".mono" are the system variants. Anything else is a font family.
+    public var fontName = ""
+    public var bold = true
+    public var italic = false
+    /// Text size in points on a 375 point wide pass.
+    public var size = 34.0
+    public var color = RGBColor.white
+    public var imageData: Data?
+    /// Photo width as a share of the canvas width.
+    public var widthFraction = 0.5
+    public var mask: Mask = .none
+    /// Center position, 0 to 1 across and down the canvas.
+    public var x = 0.5
+    public var y = 0.5
+    /// Degrees, clockwise.
+    public var rotation = 0.0
+    public var opacity = 1.0
+
+    public init(kind: Kind) {
+        self.kind = kind
+    }
+}
+
+/// A free-form layout that gets flattened into one of the pass images.
+public struct CanvasDesign: Codable, Hashable, Sendable {
+    public var background = RGBColor(red: 0.11, green: 0.11, blue: 0.14)
+    public var layers: [CanvasLayer] = []
+
+    public init() {}
+}
+
 /// One of the shortcut buttons iOS 27 shows on a pass.
 public struct FeaturedAction: Codable, Hashable, Identifiable, Sendable {
     public var id = UUID()
@@ -251,6 +302,8 @@ public struct PassDesign: Codable, Hashable, Identifiable, Sendable {
     /// iOS 27 poster layout for generic passes. Optional so designs saved by older builds still load.
     public var usesPosterLayout: Bool?
     public var imageEdits: [String: ImageEdit]?
+    /// Free-form canvases keyed by image slot. The flattened result lives in `images` like any other photo.
+    public var canvases: [String: CanvasDesign]?
     public var featuredActions: [FeaturedAction]?
     public var expiryReminder: Bool?
 
@@ -276,6 +329,12 @@ public struct PassDesign: Codable, Hashable, Identifiable, Sendable {
     /// Image slots worth offering for this design.
     public var imageSlots: [ImageSlot] {
         isPoster ? style.supportedImages + [.background] : style.supportedImages
+    }
+
+    /// The biggest image area this design has, which is where a free-form canvas goes.
+    public var canvasSlot: ImageSlot? {
+        if isPoster { return .background }
+        return imageSlots.contains(.strip) ? .strip : nil
     }
 
     public var title: String {

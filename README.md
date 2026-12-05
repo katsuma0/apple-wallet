@@ -6,6 +6,7 @@ An iPhone app that builds your own Apple Wallet passes and signs them right on t
 
 - **Style**: generic, store card, coupon, event ticket, boarding pass (air, train, bus, boat). The style also sets the outline: coupons get torn edges, event tickets get a notch.
 - **Photos**: icon, logo, strip, thumbnail, background and footer, from Photos, the camera or Files. A built-in editor lets you zoom, drag, brighten and recolor each photo while the pass preview updates live.
+- **Free-form canvas**: place text and photos anywhere on the strip (or the poster background), at any angle, in 21 fonts, with circle and rounded crops. It gets flattened into the pass image.
 - **Photo passes**: Photo Card, Photo Ticket and an experimental full-card Photo Poster for iOS 27.
 - **Colors**: background, text and labels, or one tap to match them to your photo.
 - **Barcodes**: QR, PDF417, Aztec, Code 128, and Codabar on iOS 27. Scan a card you already own and the code drops straight in.
@@ -27,7 +28,7 @@ Apple sets these rules, not this app.
 - **You can't clone a door fob, hotel key, transit card or payment card.** Those live in the Secure Element and Apple hands that access to partners only.
 - **A short list of barcode types.** EAN, UPC and Code 39 cards get re-encoded as Code 128. Most scanners don't care.
 - **You can't pick the outline.** Wallet draws the shape from the style. There's no way to ship your own cutouts or stamp edges.
-- **Layout belongs to Wallet.** You pick the style and fill the slots. You don't get free-form positioning or custom fonts.
+- **Wallet's own fields don't move.** The logo, fields and barcode sit where Wallet puts them, in Wallet's font. The free-form canvas only covers the image area, and text on it is a picture, so VoiceOver can't read it.
 - **Poster-style event tickets aren't in here yet.** They need a pile of semantic tags and only apply to sports and live shows.
 
 ## Setup

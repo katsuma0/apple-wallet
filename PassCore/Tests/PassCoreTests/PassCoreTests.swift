@@ -139,9 +139,29 @@ final class PassJSONTests: XCTestCase {
         XCTAssertFalse(design.imageSlots.contains(.background))
     }
 
+    func testCanvasRoundTripsAndPicksTheBigSlot() throws {
+        var design = PassDesign()
+        XCTAssertNil(design.canvasSlot, "plain generic passes have no big image area")
+        design.style = .storeCard
+        XCTAssertEqual(design.canvasSlot, .strip)
+        design.style = .generic
+        design.usesPosterLayout = true
+        XCTAssertEqual(design.canvasSlot, .background)
+
+        var canvas = CanvasDesign()
+        var layer = CanvasLayer(kind: .text)
+        layer.rotation = -12
+        layer.fontName = "Marker Felt"
+        canvas.layers = [layer]
+        design.canvases = ["background": canvas]
+        let decoded = try JSONDecoder().decode(PassDesign.self, from: JSONEncoder().encode(design))
+        XCTAssertEqual(decoded.canvases?["background"]?.layers.first?.rotation, -12)
+    }
+
     func testOlderSavedDesignStillLoads() throws {
         var object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(PassDesign())) as! [String: Any]
         object.removeValue(forKey: "usesPosterLayout")
+        object.removeValue(forKey: "canvases")
         let decoded = try JSONDecoder().decode(PassDesign.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertFalse(decoded.isPoster)
     }

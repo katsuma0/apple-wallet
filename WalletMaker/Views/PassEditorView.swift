@@ -15,6 +15,7 @@ struct PassEditorView: View {
     @State private var showingScanner = false
     @State private var editingSlot: ImageSlot?
     @State private var viewingPhoto: ViewedPhoto?
+    @State private var canvasSlot: ImageSlot?
 
     init(design: PassDesign) {
         _design = State(initialValue: design)
@@ -69,6 +70,9 @@ struct PassEditorView: View {
         }
         .sheet(item: $editingSlot) { slot in
             PhotoEditorView(design: $design, slot: slot)
+        }
+        .fullScreenCover(item: $canvasSlot) { slot in
+            CanvasEditorView(design: $design, slot: slot)
         }
         .sheet(item: $viewingPhoto) { photo in
             PhotoViewer(title: photo.title, data: photo.data)
@@ -188,16 +192,26 @@ struct PassEditorView: View {
                         set: { newValue in
                             design.images[slot.rawValue] = newValue
                             design.imageEdits?[slot.rawValue] = nil
+                            design.canvases?[slot.rawValue] = nil
                         }
                     ),
                     actionTitle: PassImages.isEditable(slot) ? "Edit Photo" : nil,
                     action: { editingSlot = slot }
                 )
             }
+            if let slot = design.canvasSlot {
+                Button {
+                    canvasSlot = slot
+                } label: {
+                    Label("Free-Form Canvas", systemImage: "scribble.variable")
+                }
+            }
         } header: {
             Text("Images")
         } footer: {
-            Text(imageFooter)
+            Text(design.canvasSlot == nil
+                 ? imageFooter + " Want to place text and photos anywhere, at any angle? Switch to Store Card, Coupon or Event Ticket to get a canvas."
+                 : imageFooter + " The canvas lets you place text and photos anywhere on the \(design.canvasSlot?.displayName.lowercased() ?? "image"), at any angle, in any font.")
         }
     }
 
