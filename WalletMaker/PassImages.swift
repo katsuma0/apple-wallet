@@ -81,7 +81,8 @@ enum PassImages {
             let name = (design.isPoster && slot == .background) ? "artwork" : slot.rawValue
             for scale in 1...3 {
                 let suffix = scale == 1 ? "" : "@\(scale)x"
-                let rendered = render(source, points: layout.size, mode: layout.mode, scale: CGFloat(scale), edit: edit)
+                var rendered = render(source, points: layout.size, mode: layout.mode, scale: CGFloat(scale), edit: edit)
+                if wantsFade(slot, design) { rendered = faded(rendered, to: design.footerColor ?? design.backgroundColor) }
                 files["\(name)\(suffix).png"] = rendered.pngData()
                 // Posters also want their logo under a second name, at most 126 by 30 points.
                 if design.isPoster, slot == .logo {
@@ -98,10 +99,14 @@ enum PassImages {
         guard design.imageSlots.contains(slot), let data = design.images[slot.rawValue] else { return nil }
         let edit = design.imageEdits?[slot.rawValue] ?? ImageEdit()
         let layout = layout(for: slot, design: design)
-        let key = "\(fingerprint(data))-\(slot.rawValue)-\(layout.size.width)x\(layout.size.height)-\(layout.mode)-\(edit.zoom)-\(edit.offsetX)-\(edit.offsetY)-\(edit.brightness)-\(edit.saturation)" as NSString
+        let fade = wantsFade(slot, design)
+        let fadeColor = design.footerColor ?? design.backgroundColor
+        let fadeKey = fade ? fadeColor.cssString : "nofade"
+        let key = "\(fingerprint(data))-\(slot.rawValue)-\(layout.size.width)x\(layout.size.height)-\(layout.mode)-\(edit.zoom)-\(edit.offsetX)-\(edit.offsetY)-\(edit.brightness)-\(edit.saturation)-\(fadeKey)" as NSString
         if let hit = cache.object(forKey: key) { return hit }
         guard let image = sourceImage(data) else { return nil }
-        let rendered = render(adjusted(image, data: data, edit: edit), points: layout.size, mode: layout.mode, scale: 2, edit: edit)
+        var rendered = render(adjusted(image, data: data, edit: edit), points: layout.size, mode: layout.mode, scale: 2, edit: edit)
+        if fade { rendered = faded(rendered, to: fadeColor) }
         cache.setObject(rendered, forKey: key)
         return rendered
     }
@@ -130,7 +135,19 @@ enum PassImages {
 
     /// Background, text and label colors that suit a photo.
     static func palette(from data: Data) -> (background: RGBColor, foreground: RGBColor, label: RGBColor)? {
-        guard let cgImage = sourceImage(data)?.cgImage else { return nil }
+        guard let cgImage = sourceImage(data)?.cgImage, let background = average(cgImage) else { return nil }
+        let luminance = 0.299 * background.red + 0.587 * background.green + 0.114 * background.blue
+        let foreground = luminance < 0.6 ? RGBColor.white : RGBColor(red: 0.08, green: 0.08, blue: 0.1)
+        func mix(_ a: Double, _ b: Double) -> Double { a * 0.68 + b * 0.32 }
+        let label = RGBColor(
+            red: mix(foreground.red, background.red),
+            green: mix(foreground.green, background.green),
+            blue: mix(foreground.blue, background.blue)
+        )
+        return (background, foreground, label)
+    }
+
+    private static func average(_ cgImage: CGImage) -> RGBColor? {
         let side = 12
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
@@ -146,24 +163,54 @@ enum PassImages {
 
         var red = 0.0, green = 0.0, blue = 0.0, weight = 0.0
         for index in stride(from: 0, to: pixels.count, by: 4) {
-            let alpha = Double(pixels[index + 3]) / 255
             red += Double(pixels[index]) / 255
             green += Double(pixels[index + 1]) / 255
             blue += Double(pixels[index + 2]) / 255
-            weight += alpha
+            weight += Double(pixels[index + 3]) / 255
         }
         guard weight > 0.5 else { return nil }
         // Channels are premultiplied, so dividing by total alpha gives the true average of the visible pixels.
-        let background = RGBColor(red: min(red / weight, 1), green: min(green / weight, 1), blue: min(blue / weight, 1))
-        let luminance = 0.299 * background.red + 0.587 * background.green + 0.114 * background.blue
-        let foreground = luminance < 0.6 ? RGBColor.white : RGBColor(red: 0.08, green: 0.08, blue: 0.1)
-        func mix(_ a: Double, _ b: Double) -> Double { a * 0.68 + b * 0.32 }
-        let label = RGBColor(
-            red: mix(foreground.red, background.red),
-            green: mix(foreground.green, background.green),
-            blue: mix(foreground.blue, background.blue)
-        )
-        return (background, foreground, label)
+        return RGBColor(red: min(red / weight, 1), green: min(green / weight, 1), blue: min(blue / weight, 1))
+    }
+
+    // MARK: Poster footer
+
+    /// Where Wallet's footer starts, as a share of the poster photo's height. Measured on iOS 27.
+    private static let footerLine: CGFloat = 0.818
+
+    private static func wantsFade(_ slot: ImageSlot, _ design: PassDesign) -> Bool {
+        design.isPoster && slot == .background && design.fadeIntoFooter == true
+    }
+
+    /// The color of the photo right where the footer begins, so the footer can pick up where the photo leaves off.
+    static func posterFooterColor(for design: PassDesign) -> RGBColor? {
+        let slot = ImageSlot.background
+        guard design.isPoster, let data = design.images[slot.rawValue], let image = sourceImage(data) else { return nil }
+        let edit = design.imageEdits?[slot.rawValue] ?? ImageEdit()
+        let layout = layout(for: slot, design: design)
+        let rendered = render(adjusted(image, data: data, edit: edit), points: layout.size, mode: layout.mode, scale: 1, edit: edit)
+        guard let cgImage = rendered.cgImage else { return nil }
+        let height = CGFloat(cgImage.height)
+        let band = CGRect(x: 0, y: height * (footerLine - 0.06), width: CGFloat(cgImage.width), height: height * 0.06)
+        guard let strip = cgImage.cropping(to: band) else { return nil }
+        return average(strip)
+    }
+
+    /// Melts the lower part of the photo into the footer color.
+    private static func faded(_ image: UIImage, to color: RGBColor) -> UIImage {
+        let size = image.size
+        return UIGraphicsImageRenderer(size: size, format: standardFormat()).image { context in
+            image.draw(in: CGRect(origin: .zero, size: size))
+            let solid = UIColor(color)
+            let colors = [solid.withAlphaComponent(0).cgColor, solid.cgColor] as CFArray
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { return }
+            context.cgContext.drawLinearGradient(
+                gradient,
+                start: CGPoint(x: 0, y: size.height * (footerLine - 0.22)),
+                end: CGPoint(x: 0, y: size.height * (footerLine - 0.005)),
+                options: [.drawsAfterEndLocation]
+            )
+        }
     }
 
     // MARK: Drawing

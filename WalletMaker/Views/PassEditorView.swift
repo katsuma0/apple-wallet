@@ -128,12 +128,6 @@ struct PassEditorView: View {
                     set: { design.usesPosterLayout = $0 }
                 ))
             }
-            if design.isPoster {
-                Toggle("Transparent footer (experiment)", isOn: Binding(
-                    get: { design.transparentFooter ?? false },
-                    set: { design.transparentFooter = $0 }
-                ))
-            }
             LabeledContent("Logo text") {
                 TextField("Shown next to the logo", text: $design.logoText).multilineTextAlignment(.trailing)
             }
@@ -173,6 +167,26 @@ struct PassEditorView: View {
             ColorPicker("Background", selection: $design.backgroundColor.asColor, supportsOpacity: false)
             ColorPicker("Text", selection: $design.foregroundColor.asColor, supportsOpacity: false)
             ColorPicker("Labels", selection: $design.labelColor.asColor, supportsOpacity: false)
+            if design.isPoster {
+                ColorPicker("Footer", selection: Binding(
+                    get: { (design.footerColor ?? design.backgroundColor).color },
+                    set: { design.footerColor = RGBColor($0) }
+                ), supportsOpacity: false)
+                Toggle("Fade photo into footer", isOn: Binding(
+                    get: { design.fadeIntoFooter ?? false },
+                    set: { design.fadeIntoFooter = $0 }
+                ))
+                if design.images[ImageSlot.background.rawValue] != nil {
+                    Button {
+                        if let color = PassImages.posterFooterColor(for: design) {
+                            design.footerColor = color
+                            design.fadeIntoFooter = true
+                        }
+                    } label: {
+                        Label("Blend Footer with Photo", systemImage: "wand.and.stars")
+                    }
+                }
+            }
             if let photo = photoForColors {
                 Button {
                     if let palette = PassImages.palette(from: photo) {
@@ -223,7 +237,7 @@ struct PassEditorView: View {
 
     private var imageFooter: String {
         if design.isPoster {
-            return "Your Background photo fills the top three quarters of the card. Wallet keeps the bottom as a footer for a barcode or an Auxiliary field, and you can't push the photo into it. The Background color is sent as the footer color, though Wallet may pick its own from the photo. Older iPhones get the plain generic layout."
+            return "Your Background photo fills the top three quarters of the card. Wallet keeps the bottom as a footer for a barcode or an Auxiliary field, and you can't push the photo into it. Wallet can't make that footer see-through, so use Blend Footer with Photo under Colors to hide the seam. Older iPhones get the plain generic layout."
         }
         switch design.style {
         case .eventTicket:

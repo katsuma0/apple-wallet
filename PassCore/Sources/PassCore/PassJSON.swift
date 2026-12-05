@@ -117,10 +117,8 @@ public enum PassJSON {
                 if !encoded.isEmpty { poster[key] = encoded }
             }
             json["posterGeneric"] = poster
-            // Poster event tickets take this key for the footer strip. Whether poster generic honors it is unconfirmed.
-            json["footerBackgroundColor"] = design.transparentFooter == true
-                ? "rgba(0, 0, 0, 0)"
-                : design.backgroundColor.cssString
+            // Confirmed on iOS 27: Wallet paints the poster footer this color. It drops any alpha.
+            json["footerBackgroundColor"] = (design.footerColor ?? design.backgroundColor).cssString
         }
 
         return json

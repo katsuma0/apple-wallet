@@ -301,8 +301,10 @@ public struct PassDesign: Codable, Hashable, Identifiable, Sendable {
 
     /// iOS 27 poster layout for generic passes. Optional so designs saved by older builds still load.
     public var usesPosterLayout: Bool?
-    /// Experiment: ask Wallet for a see-through poster footer. Undocumented, so it may do nothing.
-    public var transparentFooter: Bool?
+    /// Poster footer color. Falls back to the background color. Wallet ignores transparency here.
+    public var footerColor: RGBColor?
+    /// Fade the bottom of the poster photo into the footer color so there's no hard line.
+    public var fadeIntoFooter: Bool?
     public var imageEdits: [String: ImageEdit]?
     /// Free-form canvases keyed by image slot. The flattened result lives in `images` like any other photo.
     public var canvases: [String: CanvasDesign]?

@@ -59,7 +59,7 @@ struct PassPreview: View {
                 // Wallet keeps the rest as a solid footer for its own fields and barcode.
                 GeometryReader { geometry in
                     ZStack(alignment: .top) {
-                        design.backgroundColor.color
+                        (design.footerColor ?? design.backgroundColor).color
                         if let artwork = image(.background) {
                             Image(uiImage: artwork)
                                 .resizable()
