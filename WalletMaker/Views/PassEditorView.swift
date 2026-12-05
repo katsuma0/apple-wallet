@@ -406,7 +406,11 @@ struct PassEditorView: View {
                     shareItem = ShareItem(urls: [try PassExporter.temporaryFile(for: data, named: design.title)])
                 }
             } catch {
-                alert = AlertMessage(title: "That didn't work", body: PassExporter.describe(error))
+                var message = PassExporter.describe(error)
+                if design.isPoster, (error as NSError).domain == PKPassKitErrorDomain {
+                    message = await PassExporter.diagnosePoster(design, certificates: certificates)
+                }
+                alert = AlertMessage(title: "That didn't work", body: message)
             }
         }
     }
