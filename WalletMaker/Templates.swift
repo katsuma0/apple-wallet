@@ -38,6 +38,24 @@ struct PassTemplate: Identifiable {
             design.backgroundColor = .black
             return design
         },
+        PassTemplate(name: "Design Your Own", blurb: "A blank poster with no Wallet text on it. Open the canvas and put anything anywhere.", symbol: "scribble.variable") {
+            var design = PassDesign()
+            design.style = .generic
+            design.usesPosterLayout = true
+            design.organizationName = "Custom"
+            design.passDescription = "Custom card"
+            design.backgroundColor = RGBColor(red: 0.95, green: 0.55, blue: 0.7)
+            design.foregroundColor = .white
+            var canvas = CanvasDesign()
+            canvas.background = design.backgroundColor
+            var title = CanvasLayer(kind: .text)
+            title.text = "Your text"
+            title.y = 0.4
+            title.rotation = -8
+            canvas.layers = [title]
+            design.canvases = [ImageSlot.background.rawValue: canvas]
+            return design
+        },
         PassTemplate(name: "Loyalty Card", blurb: "Scan your plastic card's barcode and ditch it.", symbol: "creditcard") {
             var design = PassDesign()
             design.style = .storeCard

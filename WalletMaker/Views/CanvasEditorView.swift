@@ -213,6 +213,29 @@ struct CanvasEditorView: View {
                 if ended { dragStart = nil }
             }
         )
+        .overlay(alignment: .topLeading) {
+            if design.isPoster && slot == .background {
+                // Everything under this line sits behind Wallet's footer.
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: size.height * PassImages.footerLine)
+                    ZStack(alignment: .top) {
+                        Color.black.opacity(0.45)
+                        Text("Wallet's footer covers this part")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.top, 6)
+                    }
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .stroke(style: StrokeStyle(lineWidth: 1.5, dash: [6]))
+                            .foregroundStyle(.white)
+                            .frame(height: 1)
+                    }
+                }
+                .frame(width: size.width, height: size.height)
+                .allowsHitTesting(false)
+            }
+        }
         .scaleEffect(fit, anchor: .topLeading)
         .frame(width: size.width * fit, height: size.height * fit, alignment: .topLeading)
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -374,7 +397,8 @@ struct CanvasEditorView: View {
     @MainActor
     private func commit() {
         guard loaded, canvas != original || design.canvases?[slot.rawValue] != nil else { return }
-        guard design.canvases?[slot.rawValue] != canvas else { return }
+        // Templates arrive with a canvas but no picture yet, so render once even when nothing changed.
+        guard design.canvases?[slot.rawValue] != canvas || design.images[slot.rawValue] == nil else { return }
         let renderer = ImageRenderer(content: CanvasContent(canvas: canvas, size: size))
         renderer.scale = 3
         guard let data = renderer.uiImage?.pngData() else { return }

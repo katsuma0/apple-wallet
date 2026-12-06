@@ -6,7 +6,7 @@ An iPhone app that builds your own Apple Wallet passes and signs them right on t
 
 - **Style**: generic, store card, coupon, event ticket, boarding pass (air, train, bus, boat). The style also sets the outline: coupons get torn edges, event tickets get a notch.
 - **Photos**: icon, logo, strip, thumbnail, background and footer, from Photos, the camera or Files. A built-in editor lets you zoom, drag, brighten and recolor each photo while the pass preview updates live.
-- **Free-form canvas**: place text and photos anywhere on the strip (or the poster background), at any angle, in 21 fonts, with circle and rounded crops. It gets flattened into the pass image.
+- **Free-form canvas**: start from the Design Your Own template and place text and photos anywhere on the strip (or the poster background), at any angle, in 21 fonts, with circle and rounded crops. It gets flattened into the pass image.
 - **Photo passes**: Photo Card, Photo Ticket, and Photo Poster for iOS 27, which puts your photo across the top three quarters of the card.
 - **Colors**: background, text and labels, or one tap to match them to your photo.
 - **Barcodes**: QR, PDF417, Aztec, Code 128, and Codabar on iOS 27. Scan a card you already own and the code drops straight in.

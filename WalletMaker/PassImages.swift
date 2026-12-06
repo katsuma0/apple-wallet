@@ -176,7 +176,7 @@ enum PassImages {
     // MARK: Poster footer
 
     /// Where Wallet's footer starts, as a share of the poster photo's height. Measured on iOS 27.
-    private static let footerLine: CGFloat = 0.818
+    static let footerLine: CGFloat = 0.818
 
     private static func wantsFade(_ slot: ImageSlot, _ design: PassDesign) -> Bool {
         design.isPoster && slot == .background && design.fadeIntoFooter == true
