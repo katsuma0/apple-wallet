@@ -8,6 +8,8 @@ final class PassStore: ObservableObject {
 
     private let folder: URL
     private var pendingWrites: [UUID: Task<Void, Never>] = [:]
+    /// Brand new passes you haven't touched yet. They live in memory only and vanish if you leave without editing.
+    private var drafts: Set<UUID> = []
 
     init() {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -24,7 +26,29 @@ final class PassStore: ObservableObject {
     }
 
     /// Updates the in-memory copy right away and writes to disk once you stop typing.
+    /// Adds a fresh pass that only sticks around once you change something.
+    func addDraft(_ design: PassDesign) {
+        var copy = design
+        copy.modified = Date()
+        passes.insert(copy, at: 0)
+        drafts.insert(copy.id)
+    }
+
+    /// Keeps a draft as is, for example once it's been added to Wallet.
+    func keep(_ id: UUID) {
+        guard drafts.remove(id) != nil, let design = passes.first(where: { $0.id == id }) else { return }
+        write(design)
+    }
+
+    /// Throws away any new pass you opened and left without editing.
+    func discardUntouchedDrafts() {
+        guard !drafts.isEmpty else { return }
+        passes.removeAll { drafts.contains($0.id) }
+        drafts.removeAll()
+    }
+
     func update(_ design: PassDesign) {
+        drafts.remove(design.id)
         var copy = design
         copy.modified = Date()
         if let index = passes.firstIndex(where: { $0.id == copy.id }) {

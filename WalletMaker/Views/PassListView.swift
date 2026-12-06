@@ -122,6 +122,9 @@ struct PassListView: View {
                     alert = AlertMessage(title: "Not a design file", body: "Pick a .walletdesign.json file that this app exported.")
                 }
             }
+            .onChange(of: path) { _, newPath in
+                if newPath.isEmpty { store.discardUntouchedDrafts() }
+            }
             .sheet(item: $shareItem) { item in
                 ActivityView(items: item.urls)
             }
@@ -130,7 +133,7 @@ struct PassListView: View {
             }
             .sheet(isPresented: $showingTemplates) {
                 TemplatePicker { design in
-                    store.add(design)
+                    store.addDraft(design)
                     path = [design.id]
                 }
             }

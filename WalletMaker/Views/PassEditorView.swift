@@ -41,7 +41,6 @@ struct PassEditorView: View {
                 fields
                 lockScreen
                 cardPhotos
-                if showAdvanced { advanced }
                 Section {
                     Toggle("Show advanced features", isOn: $showAdvanced.animation())
                 } footer: {
@@ -49,6 +48,7 @@ struct PassEditorView: View {
                          ? "Everything's on the table: field types, beacons, action buttons, batches, NFC and more."
                          : "Hidden for now: field types, beacons, action buttons, batches, NFC and other things most passes never need.")
                 }
+                if showAdvanced { advanced }
             }
         }
         .navigationTitle(design.title)
@@ -408,6 +408,8 @@ struct PassEditorView: View {
             defer { working = false }
             do {
                 let data = try await PassExporter.export(design, certificates: certificates)
+                // Once it's in Wallet or shared, keep it even if you never edited it, so you can update it later.
+                store.keep(design.id)
                 if toWallet {
                     let pass = try PKPass(data: data)
                     let library = PKPassLibrary()
