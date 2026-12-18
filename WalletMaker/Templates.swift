@@ -9,10 +9,12 @@ struct PassTemplate: Identifiable {
     let symbol: String
     let make: () -> PassDesign
 
+    var isPhoto: Bool { ["Photo Card", "Photo Ticket", "Photo Poster", "Design Your Own"].contains(name) }
+
+    /// The template's own background color, for its tile in the picker.
+    var tint: RGBColor { make().backgroundColor }
+
     static let all: [PassTemplate] = [
-        PassTemplate(name: "Blank", blurb: "Start from nothing.", symbol: "rectangle.portrait") {
-            PassDesign()
-        },
         PassTemplate(name: "Photo Card", blurb: "Just a photo in your Wallet. No reason needed.", symbol: "photo") {
             var design = PassDesign()
             design.style = .storeCard
@@ -55,6 +57,9 @@ struct PassTemplate: Identifiable {
             canvas.layers = [title]
             design.canvases = [ImageSlot.background.rawValue: canvas]
             return design
+        },
+        PassTemplate(name: "Blank", blurb: "Start from nothing.", symbol: "rectangle.portrait") {
+            PassDesign()
         },
         PassTemplate(name: "Loyalty Card", blurb: "Scan your plastic card's barcode and ditch it.", symbol: "creditcard") {
             var design = PassDesign()

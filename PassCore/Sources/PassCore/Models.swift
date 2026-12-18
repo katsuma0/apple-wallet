@@ -7,10 +7,10 @@ public enum PassStyle: String, Codable, CaseIterable, Sendable, Identifiable {
 
     public var displayName: String {
         switch self {
-        case .generic: return "Generic"
+        case .generic: return "Card"
         case .storeCard: return "Store Card"
         case .coupon: return "Coupon"
-        case .eventTicket: return "Event Ticket"
+        case .eventTicket: return "Ticket"
         case .boardingPass: return "Boarding Pass"
         }
     }
@@ -71,16 +71,25 @@ public enum ImageSlot: String, Codable, CaseIterable, Sendable, Identifiable {
 
     public var id: String { rawValue }
 
-    public var displayName: String { rawValue.capitalized }
+    public var displayName: String {
+        switch self {
+        case .icon: return "Icon"
+        case .logo: return "Logo"
+        case .strip: return "Banner"
+        case .thumbnail: return "Side Photo"
+        case .background: return "Background"
+        case .footer: return "Above the Barcode"
+        }
+    }
 
     public var hint: String {
         switch self {
-        case .icon: return "Shows on the lock screen and in notifications. Square."
-        case .logo: return "Top left corner of the pass. Wide and short."
-        case .strip: return "The big banner behind the primary fields."
-        case .thumbnail: return "Small photo on the right side. Great for a face or a product."
-        case .background: return "Full-card photo. Blurred on event tickets, sharp on posters."
-        case .footer: return "Thin image right above the barcode. Boarding passes only."
+        case .icon: return "Shows on the lock screen and in notifications."
+        case .logo: return "Top left corner. Wide and short works best."
+        case .strip: return "The big picture across the top of the pass."
+        case .thumbnail: return "A small photo on the right. Great for a face."
+        case .background: return "Fills the card. Blurred on tickets."
+        case .footer: return "A thin picture just above the barcode."
         }
     }
 }

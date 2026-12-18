@@ -38,7 +38,17 @@ public enum PassPackager {
             signer: signer,
             signingDate: signingDate
         )
+        return assemble(files: files, manifest: manifest, signature: signature)
+    }
 
+    /// Checks the files Wallet insists on before anything gets hashed or sent anywhere.
+    public static func validate(_ files: [String: Data]) throws {
+        guard files["pass.json"] != nil else { throw PackagingError.missingPassJSON }
+        guard files["icon.png"] != nil else { throw PackagingError.missingIcon }
+    }
+
+    /// Zips the pass once a signature exists, wherever it came from: this device or a signing service.
+    public static func assemble(files: [String: Data], manifest: Data, signature: Data) -> Data {
         var entries = files.sorted { $0.key < $1.key }.map { (name: $0.key, data: $0.value) }
         entries.append((name: "manifest.json", data: manifest))
         entries.append((name: "signature", data: signature))

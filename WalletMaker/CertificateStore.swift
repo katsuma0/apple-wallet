@@ -36,6 +36,9 @@ final class CertificateStore: ObservableObject {
         }
     }
 
+    /// True when this copy of the app can produce a signed pass one way or another.
+    var canSign: Bool { identity != nil || SigningService.isAvailable }
+
     var passTypeIdentifier: String? { identity?.info.userID }
     var teamIdentifier: String? { identity?.info.organizationalUnit }
 

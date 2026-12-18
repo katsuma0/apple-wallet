@@ -12,6 +12,7 @@ struct PassListView: View {
     @State private var showingImporter = false
     @State private var shareItem: ShareItem?
     @State private var alert: AlertMessage?
+    @AppStorage("seenWelcome") private var seenWelcome = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -20,23 +21,31 @@ struct PassListView: View {
                     ContentUnavailableView {
                         Label("No passes yet", systemImage: "wallet.pass")
                     } description: {
-                        Text("Tap the plus and build your first one. Loyalty cards are the quickest win. Press and hold a pass later to back it up or send it to a friend.")
+                        Text("Turn a photo, a loyalty card or anything you like into a pass in Apple Wallet.")
                     } actions: {
-                        Button("Make a Pass") { showingTemplates = true }
-                            .buttonStyle(.borderedProminent)
+                        Button {
+                            showingTemplates = true
+                        } label: {
+                            Label("Make a Pass", systemImage: "plus")
+                                .font(.headline)
+                                .padding(.horizontal, 8)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
                     }
                 } else {
                     List {
-                        if certificates.identity == nil {
+                        if !certificates.canSign {
                             Section {
                                 Button {
                                     showingSettings = true
                                 } label: {
-                                    Label("You can design passes now, but you can't add them to Wallet until you import a certificate. Tap to fix that.", systemImage: "exclamationmark.triangle")
+                                    Label("You can design passes, but adding them to Wallet needs one more setup step. Tap to finish.", systemImage: "exclamationmark.triangle")
                                         .font(.footnote)
                                 }
                             }
                         }
+                        Section {
                         ForEach(store.passes) { design in
                             NavigationLink(value: design.id) {
                                 PassRow(design: design)
@@ -74,10 +83,13 @@ struct PassListView: View {
                                 .tint(.indigo)
                             }
                         }
+                        } footer: {
+                            Text("Press and hold a pass to back it up or send the design to a friend.")
+                        }
                     }
                 }
             }
-            .navigationTitle("Wallet Maker")
+            .navigationTitle("My Passes")
             .navigationDestination(for: UUID.self) { id in
                 if let design = store.passes.first(where: { $0.id == id }) {
                     PassEditorView(design: design)
@@ -95,21 +107,12 @@ struct PassListView: View {
                     .accessibilityLabel("Settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            showingTemplates = true
-                        } label: {
-                            Label("New Pass", systemImage: "plus")
-                        }
-                        Button {
-                            showingImporter = true
-                        } label: {
-                            Label("Import a Design File", systemImage: "square.and.arrow.down")
-                        }
+                    Button {
+                        showingTemplates = true
                     } label: {
                         Image(systemName: "plus")
                     }
-                    .accessibilityLabel("Add")
+                    .accessibilityLabel("New pass")
                 }
             }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
@@ -138,7 +141,14 @@ struct PassListView: View {
                 }
             }
             .sheet(isPresented: $showingSettings) {
-                SettingsView()
+                SettingsView(onImportDesign: {
+                    showingSettings = false
+                    showingImporter = true
+                })
+            }
+            .sheet(isPresented: Binding(get: { !seenWelcome }, set: { if !$0 { seenWelcome = true } })) {
+                WelcomeView { seenWelcome = true }
+                    .interactiveDismissDisabled()
             }
         }
     }
@@ -175,35 +185,117 @@ private struct TemplatePicker: View {
     @Environment(\.dismiss) private var dismiss
     let onPick: (PassDesign) -> Void
 
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
     var body: some View {
         NavigationStack {
-            List(PassTemplate.all) { template in
-                Button {
-                    let design = template.make()
-                    dismiss()
-                    onPick(design)
-                } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: template.symbol)
-                            .font(.title2)
-                            .frame(width: 36)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(template.name).font(.headline)
-                            Text(template.blurb)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    group("Photos", PassTemplate.all.filter(\.isPhoto))
+                    group("Cards and Tickets", PassTemplate.all.filter { !$0.isPhoto })
+                    Text("Make passes for your own stuff. A pass you make here won't get you onto a plane or into a venue, and copying someone else's ticket or ID isn't okay.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(.primary)
+                .padding()
             }
-            .navigationTitle("Pick a starting point")
+            .navigationTitle("What are you making?")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
+            }
+        }
+    }
+
+    private func group(_ title: String, _ templates: [PassTemplate]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.title3.bold())
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(templates) { template in
+                    Button {
+                        let design = template.make()
+                        dismiss()
+                        onPick(design)
+                    } label: {
+                        TemplateTile(template: template)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+private struct TemplateTile: View {
+    let template: PassTemplate
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(template.tint.color.gradient)
+                .frame(height: 84)
+                .overlay {
+                    Image(systemName: template.symbol)
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .shadow(radius: 2)
+                }
+            Text(template.name).font(.headline)
+            Text(template.blurb)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(3, reservesSpace: true)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(template.blurb)
+    }
+}
+
+/// Shown once on first launch.
+private struct WelcomeView: View {
+    let onDone: () -> Void
+
+    var body: some View {
+        VStack(spacing: 28) {
+            Spacer()
+            Image(systemName: "wallet.pass.fill")
+                .font(.system(size: 64))
+                .foregroundStyle(.tint)
+            Text("Make your own Wallet passes")
+                .font(.largeTitle.bold())
+                .multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 18) {
+                step("square.grid.2x2", "Pick a starting point", "A photo, a loyalty card, a ticket, or a blank card.")
+                step("photo", "Make it yours", "Add photos, words, colors and a barcode. The preview updates as you go.")
+                step("wallet.pass", "Add it to Wallet", "One tap and it sits next to your other cards.")
+            }
+            Spacer()
+            Button {
+                onDone()
+            } label: {
+                Text("Get Started")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+        }
+        .padding(28)
+    }
+
+    private func step(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .top, spacing: 16) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .frame(width: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
             }
         }
     }

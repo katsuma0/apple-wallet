@@ -30,29 +30,52 @@ struct PassEditorView: View {
                         .padding(.vertical, 8)
                         .listRowBackground(Color.clear)
                         .listRowInsets(EdgeInsets())
+                    addButton
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
                 }
-                actions
-                basics
-                colors
-                images
+                look
+                photos
+                words
             }
             Group {
                 barcode
-                fields
-                lockScreen
-                cardPhotos
+                reminders
                 Section {
                     Toggle("Show advanced features", isOn: $showAdvanced.animation())
                 } footer: {
                     Text(showAdvanced
-                         ? "Everything's on the table: field types, beacons, action buttons, batches, NFC and more."
-                         : "Hidden for now: field types, beacons, action buttons, batches, NFC and other things most passes never need.")
+                         ? "Everything's on the table now. Turn this off to tidy the screen back up."
+                         : "Extra options most passes never need: label colors, text formatting, card photos, batches and more.")
                 }
-                if showAdvanced { advanced }
+                if showAdvanced {
+                    cardPhotos
+                    advanced
+                }
             }
         }
         .navigationTitle(design.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        export(toWallet: false)
+                    } label: {
+                        Label("Share Pass File", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        store.duplicate(design)
+                    } label: {
+                        Label("Duplicate", systemImage: "plus.square.on.square")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("More")
+                .disabled(working)
+            }
+        }
         .onChange(of: design) { _, newValue in
             store.update(newValue)
         }
@@ -90,100 +113,75 @@ struct PassEditorView: View {
 
     // MARK: Sections
 
-    private var actions: some View {
-        Section {
+    private var addButton: some View {
+        VStack(spacing: 6) {
             Button {
                 export(toWallet: true)
             } label: {
-                Label("Add to Apple Wallet", systemImage: "wallet.pass")
+                Label("Add to Apple Wallet", systemImage: "wallet.pass.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
             }
-            Button {
-                export(toWallet: false)
-            } label: {
-                Label("Share .pkpass File", systemImage: "square.and.arrow.up")
-            }
-        } footer: {
-            if certificates.identity == nil {
-                Text("Both need your Pass Type ID certificate. Import it in Settings on the main screen.")
-            } else {
-                Text("Already added this one? Adding again updates the copy in Wallet.")
-            }
+            .buttonStyle(.borderedProminent)
+            .disabled(working)
+            Text(certificates.canSign
+                 ? "Already added it? Tap again to update the copy in Wallet."
+                 : "Signing isn't set up yet. Open Settings on the main screen.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
         }
-        .disabled(working)
+        .frame(maxWidth: .infinity)
     }
 
-    private var basics: some View {
+    private var look: some View {
         Section {
-            Picker("Style", selection: $design.style) {
+            Picker("Pass type", selection: $design.style) {
                 ForEach(PassStyle.allCases) { Text($0.displayName).tag($0) }
             }
             if design.style == .boardingPass {
-                Picker("Transit", selection: $design.transitType) {
+                Picker("Travel by", selection: $design.transitType) {
                     ForEach(TransitType.allCases) { Text($0.displayName).tag($0) }
                 }
             }
-            if design.style == .generic, showAdvanced || design.isPoster {
-                Toggle("Poster layout (iOS 27)", isOn: Binding(
+            if design.style == .generic {
+                Toggle("Big photo layout", isOn: Binding(
                     get: { design.usesPosterLayout ?? false },
                     set: { design.usesPosterLayout = $0 }
                 ))
             }
-            LabeledContent("Logo text") {
-                TextField("Shown next to the logo", text: $design.logoText).multilineTextAlignment(.trailing)
+            LabeledContent("Title") {
+                TextField("Next to the logo", text: $design.logoText).multilineTextAlignment(.trailing)
             }
-            if showAdvanced {
-                LabeledContent("Organization") {
-                    TextField("Who issued it", text: $design.organizationName).multilineTextAlignment(.trailing)
-                }
-                LabeledContent("Description") {
-                    TextField("For VoiceOver", text: $design.passDescription).multilineTextAlignment(.trailing)
-                }
-            }
-        } header: {
-            Text("Basics")
-        } footer: {
-            Text(shapeNote)
-        }
-    }
-
-    private var shapeNote: String {
-        switch design.style {
-        case .coupon: return "Shape: Wallet gives coupons torn, perforated edges on the top and bottom."
-        case .eventTicket: return "Shape: Wallet cuts a half-circle notch out of the top of event tickets."
-        case .boardingPass: return "Shape: Wallet cuts a small notch into the left and right edges of boarding passes, about a quarter of the way down, like a tear-off stub."
-        case .generic, .storeCard: return "Shape: a plain rounded card. Want torn edges or a notch? Switch the style to Coupon or Event Ticket. The style is the only thing that changes the outline."
-        }
-    }
-
-    private var photoForColors: Data? {
-        for slot in [ImageSlot.strip, .background, .thumbnail, .logo] where design.imageSlots.contains(slot) {
-            if let data = design.images[slot.rawValue] { return data }
-        }
-        return nil
-    }
-
-    private var colors: some View {
-        Section("Colors") {
             ColorPicker("Background", selection: $design.backgroundColor.asColor, supportsOpacity: false)
             ColorPicker("Text", selection: $design.foregroundColor.asColor, supportsOpacity: false)
-            ColorPicker("Labels", selection: $design.labelColor.asColor, supportsOpacity: false)
+            if showAdvanced {
+                ColorPicker("Labels", selection: $design.labelColor.asColor, supportsOpacity: false)
+                LabeledContent("Issued by") {
+                    TextField("Shown on the lock screen", text: $design.organizationName).multilineTextAlignment(.trailing)
+                }
+                LabeledContent("Description") {
+                    TextField("Read out by VoiceOver", text: $design.passDescription).multilineTextAlignment(.trailing)
+                }
+            }
             if design.isPoster {
-                ColorPicker("Footer", selection: Binding(
+                ColorPicker("Bottom bar", selection: Binding(
                     get: { (design.footerColor ?? design.backgroundColor).color },
                     set: { design.footerColor = RGBColor($0) }
                 ), supportsOpacity: false)
-                Toggle("Fade photo into footer", isOn: Binding(
-                    get: { design.fadeIntoFooter ?? false },
-                    set: { design.fadeIntoFooter = $0 }
-                ))
                 if design.images[ImageSlot.background.rawValue] != nil {
+                    Toggle("Fade photo into bottom bar", isOn: Binding(
+                        get: { design.fadeIntoFooter ?? false },
+                        set: { design.fadeIntoFooter = $0 }
+                    ))
                     Button {
                         if let color = PassImages.posterFooterColor(for: design) {
                             design.footerColor = color
                             design.fadeIntoFooter = true
                         }
                     } label: {
-                        Label("Blend Footer with Photo", systemImage: "wand.and.stars")
+                        Label("Blend Bottom Bar with Photo", systemImage: "wand.and.stars")
                     }
                 }
             }
@@ -198,10 +196,33 @@ struct PassEditorView: View {
                     Label("Match Colors to Photo", systemImage: "eyedropper")
                 }
             }
+        } header: {
+            Text("Look")
+        } footer: {
+            Text(lookNote)
         }
     }
 
-    private var images: some View {
+    private var lookNote: String {
+        if design.isPoster {
+            return "iOS 27 and later. Your photo covers most of the card and Wallet keeps a solid bar along the bottom. Older iPhones show a plain card."
+        }
+        switch design.style {
+        case .coupon: return "Coupons get torn, perforated edges on the top and bottom."
+        case .eventTicket: return "Tickets get a half-circle notch cut out of the top."
+        case .boardingPass: return "Boarding passes get a small notch on each side, like a tear-off stub."
+        case .generic, .storeCard: return "A plain rounded card. Pick Coupon or Ticket for a different outline."
+        }
+    }
+
+    private var photoForColors: Data? {
+        for slot in [ImageSlot.strip, .background, .thumbnail, .logo] where design.imageSlots.contains(slot) {
+            if let data = design.images[slot.rawValue] { return data }
+        }
+        return nil
+    }
+
+    private var photos: some View {
         Section {
             ForEach(design.imageSlots) { slot in
                 ImagePickRow(
@@ -223,27 +244,46 @@ struct PassEditorView: View {
                 Button {
                     canvasSlot = slot
                 } label: {
-                    Label("Free-Form Canvas", systemImage: "scribble.variable")
+                    Label("Design It Yourself", systemImage: "scribble.variable")
                 }
             }
         } header: {
-            Text("Images")
+            Text("Photos")
         } footer: {
-            Text(design.canvasSlot == nil
-                 ? imageFooter + " Want to place text and photos anywhere, at any angle? Switch to Store Card, Coupon or Event Ticket to get a canvas."
-                 : imageFooter + " The canvas lets you place text and photos anywhere on the \(design.canvasSlot?.displayName.lowercased() ?? "image"), at any angle, in any font.")
+            Text(photosNote)
         }
     }
 
-    private var imageFooter: String {
-        if design.isPoster {
-            return "Your Background photo fills the top three quarters of the card. Wallet keeps the bottom as a footer for a barcode or an Auxiliary field, and you can't push the photo into it. Wallet can't make that footer see-through, so use Blend Footer with Photo under Colors to hide the seam. Older iPhones get the plain generic layout."
+    private var photosNote: String {
+        var note = "Tap a photo for options. Edit Photo lets you zoom and move it."
+        if design.style == .eventTicket {
+            note += " Use a banner, or a background plus a side photo. Wallet won't show all three."
         }
-        switch design.style {
-        case .eventTicket:
-            return "Tap a photo, then Edit Photo to zoom and reposition it. Use a strip, or a background plus thumbnail. Wallet won't show all three."
-        default:
-            return "Tap a photo, then Edit Photo to zoom and reposition it. Skip the icon and you get a lettered one."
+        if design.canvasSlot != nil {
+            note += " Design It Yourself lets you put text and photos anywhere, at any angle, in any font."
+        }
+        return note
+    }
+
+    private var words: some View {
+        Section {
+            fieldLink("Top corner", hint: "Stays visible even when your passes are stacked, so put the thing you check most here. One item looks best.", fields: $design.headerFields, alignment: true)
+            fieldLink(design.style == .boardingPass ? "From and to" : "Main text", hint: design.style == .boardingPass
+                      ? "Add two: where you leave from and where you're going. The label is the city, the text is the big code."
+                      : "The big text. Only the first one shows on most pass types.", fields: $design.primaryFields, alignment: false)
+            fieldLink("Middle row", hint: "The row under the main text. Up to 4.", fields: $design.secondaryFields, alignment: true)
+            fieldLink("Bottom row", hint: "One more row. Up to 4. On a big photo layout this is the text in the bottom bar.", fields: $design.auxiliaryFields, alignment: true)
+            fieldLink("Back of pass", hint: "Shown when you tap the info button in Wallet. Add as much as you like. Phone numbers, links and addresses become tappable.", fields: $design.backFields, alignment: false, multiline: true)
+        } header: {
+            Text("Words")
+        }
+    }
+
+    private func fieldLink(_ title: String, hint: String, fields: Binding<[PassField]>, alignment: Bool, multiline: Bool = false) -> some View {
+        NavigationLink {
+            FieldListEditor(title: title, hint: hint, allowsAlignment: alignment, multiline: multiline, fields: fields)
+        } label: {
+            LabeledContent(title, value: fields.wrappedValue.isEmpty ? "None" : "\(fields.wrappedValue.count)")
         }
     }
 
@@ -255,56 +295,36 @@ struct PassEditorView: View {
             ))
             if design.barcode != nil {
                 let code = Binding(get: { design.barcode ?? PassBarcode() }, set: { design.barcode = $0 })
-                Picker("Format", selection: code.format) {
-                    ForEach(BarcodeFormat.allCases) { Text($0.displayName).tag($0) }
-                }
-                TextField("What the code says", text: code.message, axis: .vertical)
-                    .lineLimit(1...6)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                TextField("Text under the code (optional)", text: code.altText)
-                    .autocorrectionDisabled()
                 Button {
                     showingScanner = true
                 } label: {
-                    Label("Scan an Existing Card", systemImage: "barcode.viewfinder")
+                    Label("Scan a Card You Own", systemImage: "barcode.viewfinder")
                 }
+                TextField("Or type what the code says", text: code.message, axis: .vertical)
+                    .lineLimit(1...6)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                Picker("Kind", selection: code.format) {
+                    ForEach(BarcodeFormat.allCases) { Text($0.displayName).tag($0) }
+                }
+                TextField("Text under the code (optional)", text: code.altText)
+                    .autocorrectionDisabled()
             }
         } header: {
             Text("Barcode")
         } footer: {
-            Text("Wallet draws QR, PDF417, Aztec and Code 128, plus Codabar on iOS 27. Scanned EAN, UPC or Code 39 cards get re-encoded as Code 128, which most scanners read just as well. The preview shows Codabar as Code 128 bars.")
+            if design.barcode != nil {
+                Text("Store cards with an ordinary product barcode get redrawn as Code 128. Checkout scanners read it just the same.")
+            }
         }
     }
 
-    private var fields: some View {
-        Section {
-            fieldLink("Header", hint: "Top right corner. Stays visible when passes are stacked, so put the thing you glance at here. Up to 3, but 1 looks best.", fields: $design.headerFields, alignment: true)
-            fieldLink("Primary", hint: design.style == .boardingPass
-                      ? "Boarding passes take two: origin and destination. The label is the city, the value is the big code."
-                      : "The big one. Only the first shows on most styles.", fields: $design.primaryFields, alignment: false)
-            fieldLink("Secondary", hint: "The row under the primary field. Up to 4.", fields: $design.secondaryFields, alignment: true)
-            fieldLink("Auxiliary", hint: "One more row under secondary. Up to 4, or 5 on boarding passes.", fields: $design.auxiliaryFields, alignment: true)
-            fieldLink("Back", hint: "The details screen behind the (i) button. No limit. Phone numbers, links and addresses become tappable.", fields: $design.backFields, alignment: false, multiline: true)
-        } header: {
-            Text("Text")
-        }
-    }
-
-    private func fieldLink(_ title: String, hint: String, fields: Binding<[PassField]>, alignment: Bool, multiline: Bool = false) -> some View {
-        NavigationLink {
-            FieldListEditor(title: title, hint: hint, allowsAlignment: alignment, multiline: multiline, fields: fields)
-        } label: {
-            LabeledContent(title, value: "\(fields.wrappedValue.count)")
-        }
-    }
-
-    private var lockScreen: some View {
+    private var reminders: some View {
         Section {
             NavigationLink {
                 LocationsEditor(locations: $design.locations)
             } label: {
-                LabeledContent("Places", value: "\(design.locations.count)")
+                LabeledContent("Show near places", value: design.locations.isEmpty ? "None" : "\(design.locations.count)")
             }
             if showAdvanced {
                 NavigationLink {
@@ -312,9 +332,9 @@ struct PassEditorView: View {
                 } label: {
                     LabeledContent("iBeacons", value: "\(design.beacons.count)")
                 }
-                Toggle("Relevant date", isOn: $design.relevantDate.isOn)
+                Toggle("Show around a date", isOn: $design.relevantDate.isOn)
                 if design.relevantDate != nil {
-                    DatePicker("Show on", selection: $design.relevantDate.orNow)
+                    DatePicker("Date", selection: $design.relevantDate.orNow)
                 }
             }
             Toggle("Expires", isOn: $design.expirationDate.isOn)
@@ -331,7 +351,7 @@ struct PassEditorView: View {
         } header: {
             Text("Lock Screen")
         } footer: {
-            Text("Wallet puts the pass on your lock screen when you're near one of its places.")
+            Text("Your iPhone brings the pass up on the lock screen when you're near one of its places.")
         }
     }
 
@@ -365,13 +385,13 @@ struct PassEditorView: View {
                     set: { design.featuredActions = $0 }
                 ))
             } label: {
-                LabeledContent("Action Buttons", value: "\(design.featuredActions?.count ?? 0)")
+                LabeledContent("Action buttons", value: "\(design.featuredActions?.count ?? 0)")
             }
-            NavigationLink("Make a Batch") {
+            NavigationLink("Make Many From a Spreadsheet") {
                 BatchView(design: design)
             }
             Toggle("Block sharing", isOn: $design.sharingProhibited)
-            Toggle("Mark as void", isOn: $design.voided)
+            Toggle("Mark as used up", isOn: $design.voided)
             if design.style == .eventTicket || design.style == .boardingPass {
                 LabeledContent("Group ID") {
                     TextField("Stacks matching passes", text: $design.groupingIdentifier)
@@ -380,22 +400,13 @@ struct PassEditorView: View {
                         .textInputAutocapitalization(.never)
                 }
             }
-            NavigationLink("NFC") {
-                NFCEditor(nfc: $design.nfc)
-            }
-            NavigationLink("Update Server") {
-                WebServiceEditor(url: $design.webServiceURL, token: $design.authenticationToken)
-            }
-            LabeledContent("Serial") {
-                Text(design.serialNumber).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
-            }
-            Button("New Serial Number") {
+            Button("Start Fresh in Wallet") {
                 design.serialNumber = UUID().uuidString
             }
         } header: {
             Text("Advanced")
         } footer: {
-            Text("Wallet treats a new serial number as a brand new pass, so you can keep both versions.")
+            Text("Start Fresh gives the pass a new ID, so the next Add to Wallet makes a second copy instead of updating the old one.")
         }
     }
 
@@ -428,11 +439,7 @@ struct PassEditorView: View {
                     shareItem = ShareItem(urls: [try PassExporter.temporaryFile(for: data, named: design.title)])
                 }
             } catch {
-                var message = PassExporter.describe(error)
-                if design.isPoster, (error as NSError).domain == PKPassKitErrorDomain {
-                    message = await PassExporter.diagnosePoster(design, certificates: certificates)
-                }
-                alert = AlertMessage(title: "That didn't work", body: message)
+                alert = AlertMessage(title: "That didn't work", body: PassExporter.describe(error))
             }
         }
     }

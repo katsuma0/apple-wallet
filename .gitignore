@@ -5,3 +5,8 @@ xcuserdata/
 *.xcuserstate
 *.p12
 *.pkpass
+*.pem
+*.cer
+app-key.txt
+node_modules/
+.wrangler/

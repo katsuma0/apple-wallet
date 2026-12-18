@@ -36,7 +36,7 @@ struct FieldListEditor: View {
                 Text(hint)
             }
         }
-        .navigationTitle("\(title) Fields")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
     }

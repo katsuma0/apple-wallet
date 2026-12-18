@@ -153,7 +153,7 @@ struct CanvasEditorView: View {
                     Divider()
                     Text("On your pass").font(.headline)
                     PassPreview(design: design).padding(.horizontal)
-                    Text("Wallet still draws its own logo, fields and barcode around this area. For a pure custom look, clear the Primary field so nothing sits on top.")
+                    Text("Wallet still draws its own logo, words and barcode around this area. For a clean look, leave Main text under Words empty.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal)
@@ -161,7 +161,7 @@ struct CanvasEditorView: View {
                 }
                 .padding(.top)
             }
-            .navigationTitle("Canvas")
+            .navigationTitle("Design It Yourself")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -220,7 +220,7 @@ struct CanvasEditorView: View {
                     Color.clear.frame(height: size.height * PassImages.footerLine)
                     ZStack(alignment: .top) {
                         Color.black.opacity(0.45)
-                        Text("Wallet's footer covers this part")
+                        Text("Wallet's bottom bar covers this part")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.top, 6)

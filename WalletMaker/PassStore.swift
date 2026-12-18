@@ -81,6 +81,18 @@ final class PassStore: ObservableObject {
         return url
     }
 
+    /// Saves anything still waiting on the typing pause. Called when the app goes to the background.
+    func flushPendingWrites() {
+        for (id, task) in pendingWrites {
+            task.cancel()
+            if !drafts.contains(id), let design = passes.first(where: { $0.id == id }) {
+                write(design)
+                Reminders.sync(design)
+            }
+        }
+        pendingWrites.removeAll()
+    }
+
     func duplicate(_ design: PassDesign) {
         var copy = design
         copy.id = UUID()
