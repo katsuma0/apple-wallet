@@ -10,6 +10,7 @@ struct PassListView: View {
     @State private var showingTemplates = false
     @State private var showingSettings = false
     @State private var showingImporter = false
+    @State private var importAfterSettings = false
     @State private var shareItem: ShareItem?
     @State private var alert: AlertMessage?
     @AppStorage("seenWelcome") private var seenWelcome = false
@@ -140,10 +141,16 @@ struct PassListView: View {
                     path = [design.id]
                 }
             }
-            .sheet(isPresented: $showingSettings) {
-                SettingsView(onImportDesign: {
-                    showingSettings = false
+            .sheet(isPresented: $showingSettings, onDismiss: {
+                // Open the file picker only once Settings has fully closed, or SwiftUI drops the request.
+                if importAfterSettings {
+                    importAfterSettings = false
                     showingImporter = true
+                }
+            }) {
+                SettingsView(onImportDesign: {
+                    importAfterSettings = true
+                    showingSettings = false
                 })
             }
             .sheet(isPresented: Binding(get: { !seenWelcome }, set: { if !$0 { seenWelcome = true } })) {
